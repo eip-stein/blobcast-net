@@ -1,7 +1,11 @@
 import { defineConfig } from 'vite'
+import { viteSingleFile } from 'vite-plugin-singlefile'
 
 export default defineConfig({
   root: 'src/watcher',
+  // Single self-contained index.html: on IPFS this makes partial loads impossible —
+  // any gateway that can serve the page has the entire app.
+  plugins: [viteSingleFile()],
   // Relative asset paths so the build works under IPFS gateway /ipfs/<CID>/ prefixes.
   base: './',
   // Watcher is a single static page; no framework plugins needed.
