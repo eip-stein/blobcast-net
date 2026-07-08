@@ -23,6 +23,10 @@
       --r-sm: 3px;
       --r-md: 6px;
       --r-lg: 12px;
+      /* Caps the whole app to a centered column so the framed area stays
+         proportional to its ~860px content instead of sprawling full-width
+         (leaving lopsided navy margins) on wide displays. */
+      --page-max: 1180px;
     }
     * { box-sizing: border-box; }
     body {
@@ -43,7 +47,7 @@
     /* ── header ─────────────────────────────────────────── */
     header {
       display: flex; align-items: center; gap: 24px;
-      padding: 12px 20px 8px;
+      padding: 12px 20px 8px; max-width: var(--page-max); margin-inline: auto;
     }
     .wordmark { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
     .wordmark .star {
@@ -79,7 +83,7 @@
     .netswitch button.active small { opacity: .85; }
 
     /* ── tabs ───────────────────────────────────────────── */
-    nav { padding: 0 20px; display: flex; gap: 4px; }
+    nav { padding: 0 20px; display: flex; gap: 4px; max-width: var(--page-max); margin-inline: auto; }
     nav button {
       font: inherit; padding: 6px 16px 5px;
       background: var(--green-pale); color: #666;
@@ -96,7 +100,8 @@
        (see below) so a tall viewport doesn't leave dead navy below the
        blobspace panel. */
     main {
-      margin: 0 20px 20px; border: 2px solid var(--green-line); border-radius: 4px;
+      margin: 0 auto 20px; width: calc(100% - 40px); max-width: var(--page-max);
+      border: 2px solid var(--green-line); border-radius: 4px;
       position: relative; overflow: hidden;
       background: #26306e;
     }
@@ -251,6 +256,25 @@
       width: min(760px, 92%); margin: 4vh auto 0;
       background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger-fg);
       padding: 10px 16px; border-radius: var(--r-md); font-size: 12px;
+    }
+
+    /* ── narrow screens ─────────────────────────────────── */
+    /* The header is a single non-wrapping flex row (wordmark · search · network
+       toggle); below ~700px the search input gets crushed to a sliver between
+       the wordmark and toggle. Wrap it onto its own full-width line, keep the
+       wordmark + toggle together on the first line, and let the tab bar wrap
+       instead of overflowing. */
+    @media (max-width: 700px) {
+      /* Center-stack the header: the wordmark and network toggle are together
+         too wide to share a row on a phone, so let them wrap and center rather
+         than crushing the search box to a sliver between them. Search bar takes
+         its own full-width row; nav tabs wrap instead of overflowing. */
+      header { flex-wrap: wrap; justify-content: center; gap: 10px 16px; }
+      .wordmark b, .wordmark span { font-size: 22px; }
+      .wordmark .star { width: 30px; height: 30px; font-size: 16px; }
+      .searchwrap { flex-basis: 100%; order: 3; }
+      #quick { width: 100%; }
+      nav { flex-wrap: wrap; }
     }
   </style>
 </head>
