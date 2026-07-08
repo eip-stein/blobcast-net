@@ -69,6 +69,8 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     streamIdEdited = true
   })
 
+  const netSwitchBtns = [...document.querySelectorAll<HTMLButtonElement>('#netswitch button')]
+
   function applyPreset(chainId: number): void {
     const preset = STATION_CHAIN_PRESETS[chainId]
     if (!preset) return
@@ -77,9 +79,21 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     stationInput.value = preset.stationAddress
     fromBlockInput.value = preset.fromBlock.toString()
   }
-  networkSel.value = String(DEFAULT_CHAIN_ID)
+
+  /** Reflect the active chain across both controls (header toggle + Config select). */
+  function syncNetworkControls(chainId: number): void {
+    networkSel.value = String(chainId)
+    for (const b of netSwitchBtns) b.classList.toggle('active', Number(b.dataset.chain) === chainId)
+  }
+
+  // Source of truth for the active chain — not networkSel.value, which the
+  // select's own change event mutates before the handler runs (so guarding
+  // against it would always read as "unchanged").
+  let currentChainId = DEFAULT_CHAIN_ID
   applyPreset(DEFAULT_CHAIN_ID)
-  networkSel.addEventListener('change', () => applyPreset(Number(networkSel.value)))
+  syncNetworkControls(DEFAULT_CHAIN_ID)
+  // Change handlers are wired below (near the boot block) once connectAndAutoTune
+  // exists, so switching network can re-scan and auto-tune the new chain.
 
   // Two independent cancellation counters: tuneEpoch invalidates an in-flight
   // tune() when a newer one starts; connEpoch invalidates the polling/blobspace
@@ -452,21 +466,16 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     tuneToStreamId(value)
   })
 
-  // Discovery (getLogs scan + polling) starts on load, independent of tuning in —
-  // otherwise 番組表 Schedule stays stuck showing only the 3 hardcoded featured
-  // entries until the user already knows a streamId to tune into, and a brand
-  // new stream that isn't in that hardcoded list is invisible until they do.
+  // Connect (getLogs scan + polling), then tune straight into the most recently
+  // active discovered stream so arriving on the page — or switching network —
+  // plays something rather than parking on the offline bars. The player mutes
+  // the first segment (autoplay policy — see EthRadioPlayer.reset); 🔇 unmutes.
   //
-  // Once the scan lands, tune straight into the most recently active stream so
-  // arriving on the page plays something rather than parking on the offline
-  // bars. The player mutes the first segment (autoplay policy — see
-  // EthRadioPlayer.reset), and the bezel's 🔇 control unmutes.
-  //
-  // Skipped when the user got ahead of the scan: a #stream= hash bootstrap or a
-  // power/tune click bumps tuneEpoch, isOn flips on, and typing in the stream
-  // field sets streamIdEdited — in any of those cases their choice wins and we
-  // just settle into a plain "off"/"ready" state instead.
-  {
+  // Bails if the user got ahead of it: a #stream= hash bootstrap or a power/tune
+  // click bumps tuneEpoch, isOn flips on, and typing in the stream field sets
+  // streamIdEdited — in any of those cases their choice wins and we settle into
+  // a plain "ready"/offline state instead.
+  function connectAndAutoTune(): void {
     const bootEpoch = tuneEpoch
     ensureConnected()
       .then(({ index: idx }) => {
@@ -489,6 +498,27 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
         }
       })
   }
+
+  // Explicit network switch (header toggle or Config select). Fills the preset
+  // fields for the chosen chain, then stops whatever's playing and re-scans +
+  // auto-tunes the new chain from scratch — mainnet has no known Station
+  // deployment yet, so switching there just surfaces "no station configured"
+  // (ensureConnected throws, caught in connectAndAutoTune) rather than playing.
+  function selectNetwork(chainId: number): void {
+    if (!STATION_CHAIN_PRESETS[chainId] || chainId === currentChainId) return
+    currentChainId = chainId
+    syncNetworkControls(chainId)
+    applyPreset(chainId)
+    log(`switched network → ${STATION_CHAIN_PRESETS[chainId].name}`)
+    streamIdEdited = false // an explicit switch means "pick the best stream on this chain"
+    streamIdInput.value = ''
+    turnOff() // stops playback + bumps tuneEpoch so any in-flight tune can't resurrect
+    connectAndAutoTune()
+  }
+  for (const b of netSwitchBtns) b.addEventListener('click', () => selectNetwork(Number(b.dataset.chain)))
+  networkSel.addEventListener('change', () => selectNetwork(Number(networkSel.value)))
+
+  connectAndAutoTune()
 
   return { tuneLatest, tuneStart }
 }

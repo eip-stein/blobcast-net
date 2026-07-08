@@ -61,6 +61,23 @@
     }
     #quick:focus { border-color: var(--green-line); }
 
+    /* ── network switch (segmented testnet/mainnet toggle) ─── */
+    .netswitch {
+      display: flex; flex: none; border: 1px solid var(--green-line);
+      border-radius: var(--r-md); overflow: hidden; background: var(--green-pale);
+    }
+    .netswitch button {
+      font: inherit; padding: 5px 14px; border: none; background: transparent;
+      color: #667; line-height: 1.1; text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 1px;
+      border-left: 1px solid var(--green-line);
+    }
+    .netswitch button:first-child { border-left: none; }
+    .netswitch button small { font-size: 9px; letter-spacing: 1px; opacity: .7; text-transform: uppercase; }
+    .netswitch button:hover:not(.active) { background: #d9efce; }
+    .netswitch button.active { background: var(--navy); color: #fff; }
+    .netswitch button.active small { opacity: .85; }
+
     /* ── tabs ───────────────────────────────────────────── */
     nav { padding: 0 20px; display: flex; gap: 4px; }
     nav button {
@@ -242,6 +259,10 @@
     <div class="wordmark"><span class="star">✳</span><b>BLOBCAST</b><span>NET</span></div>
     <div class="searchwrap">
       <input id="quick" placeholder="streamId — press Enter to tune in" />
+    </div>
+    <div id="netswitch" class="netswitch" role="group" aria-label="network">
+      <button type="button" data-chain="11155111">testnet<small>sepolia</small></button>
+      <button type="button" data-chain="1">mainnet<small>eth</small></button>
     </div>
   </header>
 
