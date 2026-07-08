@@ -11,15 +11,11 @@ export interface FeaturedEthRadioStream {
 
 export const FEATURED_ETHRADIO_STREAMS: FeaturedEthRadioStream[] = [
   {
+    title: 'rfe-fumo-overlay-sepolia-v1 — actively live fumo avatar broadcast',
+    streamId: 'rfe-fumo-overlay-sepolia-v1',
+  },
+  {
     title: 'rfe-baked-clock-pipe-v6 — eth-radio’s own demo-server default stream',
     streamId: 'rfe-baked-clock-pipe-v6',
-  },
-  {
-    title: 'rfe-testvideo-12s-fast8-v1 — long test stream, ~32 min (161 segments)',
-    streamId: 'rfe-testvideo-12s-fast8-v1',
-  },
-  {
-    title: 'rfe-budget-cap-v1',
-    streamId: 'rfe-budget-cap-v1',
   },
 ]
