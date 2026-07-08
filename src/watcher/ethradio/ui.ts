@@ -155,7 +155,12 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
 
   function renderFeatured(): void {
     featuredEl.replaceChildren()
-    for (const f of FEATURED_ETHRADIO_STREAMS) {
+    const forChain = FEATURED_ETHRADIO_STREAMS.filter((f) => f.chainId === currentChainId)
+    if (!forChain.length) {
+      featuredEl.textContent = `(no featured streams on ${STATION_CHAIN_PRESETS[currentChainId]?.name ?? 'this network'} yet)`
+      return
+    }
+    for (const f of forChain) {
       const row = document.createElement('div')
       row.className = 'schedule-row'
       const btn = document.createElement('button')
@@ -505,13 +510,32 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
   // deployment yet, so switching there just surfaces "no station configured"
   // (ensureConnected throws, caught in connectAndAutoTune) rather than playing.
   function selectNetwork(chainId: number): void {
-    if (!STATION_CHAIN_PRESETS[chainId] || chainId === currentChainId) return
+    const preset = STATION_CHAIN_PRESETS[chainId]
+    if (!preset || chainId === currentChainId) return
     currentChainId = chainId
     syncNetworkControls(chainId)
     applyPreset(chainId)
-    log(`switched network → ${STATION_CHAIN_PRESETS[chainId].name}`)
+    log(`switched network → ${preset.name}`)
     streamIdEdited = false // an explicit switch means "pick the best stream on this chain"
     streamIdInput.value = ''
+
+    // Tear down the previous chain's connection and its background loops, and
+    // clear every chain-specific view, so the 番組表 Schedule + blobspace panel
+    // filter to the selected network. Without this, a chain with no Station
+    // deployment (mainnet today) throws in ensureConnected() before it can
+    // reconnect, leaving the old chain's polling loop alive and still writing
+    // the previous chain's streams into the discovered list.
+    connEpoch++ // stops the old polling + blobspace loops (their myEpoch no longer matches)
+    client = undefined
+    index = undefined
+    connectedKey = undefined
+    renderFeatured() // featured list is per-chain now (see FeaturedEthRadioStream.chainId)
+    knownStreamsEl.textContent = preset.stationAddress
+      ? '(scanning…)'
+      : `(no Station contract deployed on ${preset.name} yet)`
+    blobspaceEl.textContent = '(tune in to populate)'
+    blobspaceRangeEl.textContent = ''
+
     turnOff() // stops playback + bumps tuneEpoch so any in-flight tune can't resurrect
     connectAndAutoTune()
   }
