@@ -164,6 +164,7 @@
   <nav>
     <button data-pane="pane-live" class="active">直播 Live</button>
     <button data-pane="pane-schedule">番組表 Schedule</button>
+    <button data-pane="pane-broadcast">配信 Broadcast</button>
     <button data-pane="pane-config">設定 Config</button>
     <button data-pane="pane-log">ログ Log</button>
   </nav>
@@ -243,6 +244,50 @@
       </div>
     </section>
 
+    <section id="pane-broadcast" class="pane">
+      <div class="panel">
+        <h2>配信 — broadcast a local video file</h2>
+        <div class="cfg">
+          <label for="bc-rpc">rpc</label><input id="bc-rpc" placeholder="http://127.0.0.1:8545" />
+          <label for="bc-file">file</label><input id="bc-file" type="file" accept="video/*" />
+          <label for="bc-title">title</label><input id="bc-title" placeholder="my broadcast" />
+          <label for="bc-start">start</label><input id="bc-start" placeholder="(blank = now + 45s) ISO datetime" />
+        </div>
+        <div class="btnrow">
+          <button id="bc-encode">1. encode</button>
+          <span id="bc-encode-summary" style="margin-left:10px;font-size:12px;color:#556">(pick a file and encode)</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>session key</h2>
+        <p style="margin:0 0 10px;font-size:12px;color:#556">
+          a fresh key generated in this tab, kept in memory only (never saved to disk).
+          fund it once — on anvil this happens automatically from the default dev account;
+          on a real network your wallet will ask for ONE confirmation. after that the
+          session key signs every segment tx by itself, no further prompts.
+        </p>
+        <div class="cfg">
+          <label>address</label><div id="bc-session-addr" style="font-size:12px">(none — create one)</div>
+          <label>balance</label><div id="bc-session-balance" style="font-size:12px">—</div>
+          <label for="bc-fund-amount">fund amount</label><input id="bc-fund-amount" placeholder="0.01" />
+        </div>
+        <div class="btnrow">
+          <button id="bc-create-key">2. create session key</button>
+          <button id="bc-fund">3. fund (one confirmation)</button>
+          <button id="bc-sweep">sweep back</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>go live</h2>
+        <div class="btnrow">
+          <button id="bc-go-live">4. GO LIVE</button>
+        </div>
+        <p id="bc-watch-url" style="margin:10px 0 0;font-size:12px;color:#556"></p>
+      </div>
+    </section>
+
     <section id="pane-config" class="pane">
       <div class="panel">
         <h2>設定 — connection</h2>
@@ -255,6 +300,28 @@
         <div class="btnrow">
           <button id="watch">watch</button>
           <button id="golive">go live</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>DEV — encode local file in-browser (WebCodecs)</h2>
+        <div class="cfg" style="grid-template-columns: 110px 1fr">
+          <label for="dev-file">file</label>
+          <input id="dev-file" type="file" accept="video/*" />
+        </div>
+        <div class="btnrow">
+          <button id="dev-encode">encode + preview</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>DEV — browser blob echo test (anvil)</h2>
+        <p style="margin:0 0 10px;font-size:12px;color:#556">
+          sends one blob tx from a throwaway session key funded by anvil's default account,
+          fetches it back the same way the watcher reads segments, and byte-compares.
+          result appears in the ログ Log tab. requires a local anvil on the rpc above.
+        </p>
+        <div class="btnrow">
+          <button id="echo-test">run browser echo test (anvil)</button>
         </div>
       </div>
     </section>

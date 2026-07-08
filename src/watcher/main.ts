@@ -4,6 +4,9 @@ import { createGnsClient, isGwei, normalizeName, SEPOLIA_RPCS } from '@donnoh/gn
 import { KIND_MANIFEST } from '../core/constants.ts'
 import { base64ToBytes, decodeManifest, type Manifest } from '../core/manifest.ts'
 import { fetchPayload } from './blobs.ts'
+import { encodeFileToFmp4 } from './broadcast/encode.ts'
+import { runBrowserEchoTest } from './broadcast/echo-test.ts'
+import { initBroadcastTab } from './broadcast/ui.ts'
 import {
   connect,
   findBlockAtTime,
@@ -75,6 +78,47 @@ $('golive').addEventListener('click', () => livePlayer?.goLive())
 $('save').addEventListener('click', () => {
   if (!currentManifest) return log('nothing to save — watch a stream first')
   void saveStream(currentManifest).catch(onError)
+})
+
+// ── dev tool: encode a local file in-browser (WebCodecs) and preview via MSE ─
+// Proves src/watcher/broadcast/encode.ts produces genuinely MSE-playable output by
+// feeding it straight into the same Player class used for live/recovered streams.
+$('dev-encode').addEventListener('click', () => void devEncodePreview().catch(onError))
+
+async function devEncodePreview(): Promise<void> {
+  const file = $<HTMLInputElement>('dev-file').files?.[0]
+  if (!file) return log('dev encode: pick a file first')
+
+  const mySession = ++session // supersede any running watch()/follow loop
+  showPane('pane-live')
+  setScreen('offline', 'ENCODING…')
+  setStatus('encoding (dev)')
+  log(`dev encode: "${file.name}" (${(file.size / 1e6).toFixed(1)} MB)`)
+
+  const result = await encodeFileToFmp4(file, { onProgress: log })
+  if (session !== mySession) return // superseded while encoding
+
+  log(
+    `dev encode complete: ${result.segments.length} segments, ` +
+      `${result.width}x${result.height}@${result.fps}fps, ${result.mimeCodec}`,
+  )
+  currentManifest = undefined
+  const player = new Player(video, result.mimeCodec, log)
+  livePlayer = player
+  await player.init(result.init)
+  setScreen('live')
+  setStatus('live (dev preview)')
+  result.segments.forEach((seg, i) => player.push(i, seg))
+}
+
+// ── dev tool: browser blob echo test (anvil) ─────────────────────────────────
+// Proves the KZG worker + isomorphic BlobSender + wire format work end-to-end from
+// the browser: sends one blob tx from a throwaway session key, fetches it back the
+// same way the watcher reads live segments, and byte-compares. See
+// src/watcher/broadcast/echo-test.ts.
+$('echo-test').addEventListener('click', () => {
+  const rpc = $<HTMLInputElement>('rpc').value.trim() || 'http://127.0.0.1:8545'
+  void runBrowserEchoTest(rpc, log)
 })
 
 // ── GNS (.gwei) name resolution ─────────────────────────────────────────────
@@ -286,6 +330,14 @@ async function withRetries<T>(fn: () => Promise<T>, tries: number, delayMs: numb
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// ── 配信 Broadcast tab: pick a file, one wallet confirmation, GO LIVE ────────
+initBroadcastTab({
+  log,
+  onWatchUrl: (url) => {
+    $('bc-watch-url').textContent = `watch: ${url}`
+  },
+})
 
 // ── featured streams: prebaked entries so the schedule is never empty ───────
 {
