@@ -22,6 +22,11 @@ import { StationIndex, type StationSegment, type StationStreamInfo } from './sta
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/** Thrown by ensureConnected() when the selected chain has no Station address —
+ * an expected "nothing to watch here" condition, not a failure, so callers show
+ * a plain "no signal" state instead of the alarming red error screen. */
+class NoStationError extends Error {}
+
 export type ScreenState = 'offline' | 'scheduled' | 'live'
 
 export interface EthRadioCallbacks {
@@ -363,7 +368,7 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     const fromBlockStr = fromBlockInput.value.trim() || '0'
     if (!rpc) throw new Error('rpc URL is required (設定 Config)')
     if (!stationAddr) {
-      throw new Error(
+      throw new NoStationError(
         'no station address configured for this network — set one in 設定 Config, or switch network to sepolia',
       )
     }
@@ -392,7 +397,21 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     return { client, index }
   }
 
+  function networkName(): string {
+    return STATION_CHAIN_PRESETS[currentChainId]?.name ?? 'this network'
+  }
+
+  /** The selected chain has no Station deployment — expected, not an error. */
+  function showNoSignal(): void {
+    const name = networkName()
+    log(`no eth-radio Station on ${name} — nothing to tune into`)
+    setStatus(`no ${name} deployment`)
+    setScreen('offline', `NO ${name.toUpperCase()} SIGNAL`)
+    setPowerButton(false)
+  }
+
   function onError(err: unknown): void {
+    if (err instanceof NoStationError) return showNoSignal()
     log(`error: ${(err as Error).message ?? err}`)
     setStatus('error')
     setScreen('offline', 'BLOBCAST OFFLINE')
@@ -496,11 +515,11 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
         return tuneLatest()
       })
       .catch((err) => {
+        if (tuneEpoch !== bootEpoch || isOn) return // user moved on
+        if (err instanceof NoStationError) return showNoSignal()
         log(`auto-connect: ${(err as Error).message ?? err}`)
-        if (tuneEpoch === bootEpoch && !isOn) {
-          setStatus('ready')
-          setScreen('offline', 'BLOBCAST OFFLINE')
-        }
+        setStatus('ready')
+        setScreen('offline', 'BLOBCAST OFFLINE')
       })
   }
 
