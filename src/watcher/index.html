@@ -122,9 +122,38 @@
       background: linear-gradient(180deg, #a8d894, #7ab060); color: #2b4a20;
       font-size: 9px; line-height: 1; padding: 0 8px; display: grid; place-items: center;
     }
+    #mute {
+      height: 15px; border-radius: 8px; border: 1px solid #4a6a7a; cursor: pointer;
+      background: linear-gradient(180deg, #a8cdd8, #7aaab8); color: #1f3a44;
+      font-size: 9px; line-height: 1; padding: 0 8px; display: grid; place-items: center;
+    }
     #status {
       position: absolute; left: 26px; bottom: 7px; font-size: 11px; color: #2f4d27;
     }
+
+    /* ── live pane: tuner strip + blobspace panel below the TV ──────────── */
+    .tuner {
+      width: min(860px, 92%); margin: 14px auto 0;
+      background: rgba(244, 249, 240, .96); border: 2px solid var(--green-line);
+      border-radius: 6px; padding: 12px 16px;
+    }
+    .tuner .cfg { grid-template-columns: 70px 1fr auto; }
+    .blobspace-panel {
+      width: min(860px, 92%); margin: 12px auto 0;
+      background: rgba(244, 249, 240, .96); border: 2px solid var(--green-line);
+      border-radius: 6px; padding: 12px 16px;
+    }
+    .blobspace-panel h2 { margin: 0 0 8px; font-size: 13px; color: var(--navy); }
+    .blobspace-grid { display: flex; gap: 4px; flex-wrap: wrap; }
+    .blobspace-slot {
+      width: 26px; height: 44px; border: 1px solid var(--green-line); border-radius: 3px;
+      display: flex; flex-direction: column-reverse; gap: 1px; padding: 2px;
+      background: #0d1a0a;
+    }
+    .blobspace-slot.bs-empty { background: #182818; }
+    .blobspace-slot.bs-error { background: #3a1616; border-color: #a33; }
+    .bs-blob { display: block; height: 5px; border-radius: 1px; background: #3a5c31; flex: none; }
+    .bs-blob.bs-ours { background: #4dff45; box-shadow: 0 0 3px #4dff45; }
 
     /* ── panel panes (schedule / config / log) ──────────── */
     .panel {
@@ -135,7 +164,7 @@
     .panel h2 { margin: 0 0 12px; font-size: 15px; color: var(--navy); }
     .cfg { display: grid; grid-template-columns: 110px 1fr; gap: 8px 10px; }
     .cfg label { align-self: center; color: #444; }
-    .cfg input {
+    .cfg input, .cfg select {
       font: inherit; padding: 7px 9px; border: 1px solid #9dbb90; border-radius: 3px;
       background: #fff; width: 100%;
     }
@@ -151,13 +180,22 @@
       padding: 10px; height: 300px; overflow-y: auto; white-space: pre-wrap; margin: 0;
       font-size: 12px;
     }
+
+    /* ── disabled pane (配信 Broadcast — no longer watched by this frontend) ── */
+    .pane-disabled .panel { opacity: .55; }
+    .pane-disabled input, .pane-disabled button { cursor: not-allowed; }
+    .disabled-banner {
+      width: min(760px, 92%); margin: 4vh auto 0;
+      background: #3a1616; border: 1px solid #a33; color: #f2c9c9;
+      padding: 10px 16px; border-radius: 6px; font-size: 12px;
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="wordmark"><span class="star">✳</span><b>BLOBCAST</b><span>NET</span></div>
     <div class="searchwrap">
-      <input id="quick" placeholder="Watch URL / manifest tx / 0x… / name.gwei — press Enter" />
+      <input id="quick" placeholder="streamId — press Enter to tune in" />
     </div>
   </header>
 
@@ -210,7 +248,7 @@
 
     <section id="pane-live" class="pane active">
       <div class="tv">
-        <div class="brand">BLOBCAST</div>
+        <div class="brand">BLOBCAST × ETH-RADIO</div>
         <div class="screen">
           <video id="video" muted playsinline></video>
           <div id="offline">
@@ -228,10 +266,25 @@
         </div>
         <span id="status">offline</span>
         <div class="controls">
-          <button id="save" title="recover this stream from chain blobs and download the MP4">録画</button>
+          <button id="save" title="download the currently playing segment (WebM)">録画</button>
+          <button id="mute" title="unmute">🔇</button>
           <span id="led"></span>
-          <button id="power" title="watch">⏻</button>
+          <button id="power" title="tune in — latest segment">⏻</button>
         </div>
+      </div>
+
+      <div class="tuner">
+        <div class="cfg">
+          <label for="streamId">stream</label>
+          <input id="streamId" placeholder="rfe-baked-clock-pipe-v6" />
+          <button id="tune-start" title="jump to sequence 0 — start of stream">start</button>
+        </div>
+      </div>
+
+      <div class="blobspace-panel">
+        <h2>blobspace — last slots</h2>
+        <div id="blobspace" class="blobspace-grid">(tune in to populate)</div>
+        <p style="margin:8px 0 0;font-size:11px;color:#556">bright green = blob belongs to the tuned stream; dim = other blobspace traffic.</p>
       </div>
     </section>
 
@@ -239,22 +292,29 @@
       <div class="panel">
         <h2>番組表 — featured</h2>
         <div id="featured"></div>
-        <h2 style="margin-top:16px">seen this session</h2>
-        <div id="schedule">(none yet — watch an address or paste a manifest tx)</div>
+        <h2 style="margin-top:16px">discovered on-chain</h2>
+        <div id="known-streams">(connect via 直播 Live to discover streams)</div>
       </div>
     </section>
 
-    <section id="pane-broadcast" class="pane">
+    <section id="pane-broadcast" class="pane pane-disabled">
+      <div class="disabled-banner">
+        <b>disabled</b> — this pane published to blobcast's own native broadcast protocol.
+        This app is now an alternative frontend for <b>eth-radio / Radio Free Ethereum</b>'s
+        on-chain protocol (see 直播 Live), which it no longer watches, so broadcasting here
+        would have nothing tuned in to it. Left in place for reference; the underlying code
+        is untouched, just switched off here.
+      </div>
       <div class="panel">
         <h2>配信 — broadcast a local video file</h2>
         <div class="cfg">
-          <label for="bc-rpc">rpc</label><input id="bc-rpc" placeholder="http://127.0.0.1:8545" />
-          <label for="bc-file">file</label><input id="bc-file" type="file" accept="video/*" />
-          <label for="bc-title">title</label><input id="bc-title" placeholder="my broadcast" />
-          <label for="bc-start">start</label><input id="bc-start" placeholder="(blank = now + 45s) ISO datetime" />
+          <label for="bc-rpc">rpc</label><input id="bc-rpc" placeholder="http://127.0.0.1:8545" disabled />
+          <label for="bc-file">file</label><input id="bc-file" type="file" accept="video/*" disabled />
+          <label for="bc-title">title</label><input id="bc-title" placeholder="my broadcast" disabled />
+          <label for="bc-start">start</label><input id="bc-start" placeholder="(blank = now + 45s) ISO datetime" disabled />
         </div>
         <div class="btnrow">
-          <button id="bc-encode">1. encode</button>
+          <button id="bc-encode" disabled>1. encode</button>
           <span id="bc-encode-summary" style="margin-left:10px;font-size:12px;color:#556">(pick a file and encode)</span>
         </div>
       </div>
@@ -270,19 +330,19 @@
         <div class="cfg">
           <label>address</label><div id="bc-session-addr" style="font-size:12px">(none — create one)</div>
           <label>balance</label><div id="bc-session-balance" style="font-size:12px">—</div>
-          <label for="bc-fund-amount">fund amount</label><input id="bc-fund-amount" placeholder="0.01" />
+          <label for="bc-fund-amount">fund amount</label><input id="bc-fund-amount" placeholder="0.01" disabled />
         </div>
         <div class="btnrow">
-          <button id="bc-create-key">2. create session key</button>
-          <button id="bc-fund">3. fund (one confirmation)</button>
-          <button id="bc-sweep">sweep back</button>
+          <button id="bc-create-key" disabled>2. create session key</button>
+          <button id="bc-fund" disabled>3. fund (one confirmation)</button>
+          <button id="bc-sweep" disabled>sweep back</button>
         </div>
       </div>
 
       <div class="panel">
         <h2>go live</h2>
         <div class="btnrow">
-          <button id="bc-go-live">4. GO LIVE</button>
+          <button id="bc-go-live" disabled>4. GO LIVE</button>
         </div>
         <p id="bc-watch-url" style="margin:10px 0 0;font-size:12px;color:#556"></p>
       </div>
@@ -292,44 +352,28 @@
       <div class="panel">
         <h2>設定 — connection</h2>
         <div class="cfg">
-          <label for="rpc">rpc</label><input id="rpc" placeholder="http://127.0.0.1:8545" />
-          <label for="beacon">beacon</label><input id="beacon" placeholder="(default: chain preset / same as rpc on anvil)" />
-          <label for="addr">broadcaster</label><input id="addr" placeholder="0x… or name.gwei" />
-          <label for="manifest">manifest tx</label><input id="manifest" placeholder="0x… (optional — else scans new blocks)" />
+          <label for="network">network</label>
+          <select id="network">
+            <option value="11155111">sepolia</option>
+            <option value="1">mainnet</option>
+          </select>
+          <label for="rpc">rpc</label><input id="rpc" placeholder="execution RPC URL" />
+          <label for="beacon">beacon</label><input id="beacon" placeholder="beacon API URL" />
+          <label for="station">station</label><input id="station" placeholder="0x… Station contract address" />
+          <label for="fromBlock">from block</label><input id="fromBlock" placeholder="0" />
         </div>
-        <div class="btnrow">
-          <button id="watch">watch</button>
-          <button id="golive">go live</button>
-        </div>
-      </div>
-
-      <div class="panel">
-        <h2>DEV — encode local file in-browser (WebCodecs)</h2>
-        <div class="cfg" style="grid-template-columns: 110px 1fr">
-          <label for="dev-file">file</label>
-          <input id="dev-file" type="file" accept="video/*" />
-        </div>
-        <div class="btnrow">
-          <button id="dev-encode">encode + preview</button>
-        </div>
-      </div>
-      <div class="panel">
-        <h2>DEV — browser blob echo test (anvil)</h2>
-        <p style="margin:0 0 10px;font-size:12px;color:#556">
-          sends one blob tx from a throwaway session key funded by anvil's default account,
-          fetches it back the same way the watcher reads segments, and byte-compares.
-          result appears in the ログ Log tab. requires a local anvil on the rpc above.
+        <p style="margin:10px 0 0;font-size:12px;color:#556">
+          the network switch fills in known-good defaults — every field stays editable.
+          eth-radio is Sepolia-only today (no known mainnet Station deployment exists yet),
+          so picking mainnet leaves the station address blank until one does.
         </p>
-        <div class="btnrow">
-          <button id="echo-test">run browser echo test (anvil)</button>
-        </div>
       </div>
     </section>
 
     <section id="pane-log" class="pane">
       <div class="panel">
         <h2>ログ</h2>
-        <pre id="log">blobcast watcher ready</pre>
+        <pre id="log">blobcast × eth-radio watcher ready</pre>
       </div>
     </section>
   </main>

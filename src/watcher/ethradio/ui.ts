@@ -1,0 +1,311 @@
+// 直播 Live tab: eth-radio tuner. Mirrors ../broadcast/ui.ts's pattern — an
+// init...(callbacks) function wired once from main.ts, receiving log/setStatus/
+// setScreen/showPane as callbacks rather than importing main.ts (which owns the
+// generic TV-shell UI plumbing).
+
+import { createPublicClient, http, type PublicClient } from 'viem'
+import {
+  BLOBSPACE_REFRESH_MS,
+  BLOBSPACE_SLOT_COUNT,
+  DEFAULT_CHAIN_ID,
+  DEFAULT_STREAM_ID,
+  POLL_INTERVAL_MS,
+  STATION_CHAIN_PRESETS,
+} from './constants.ts'
+import { fetchRecentBlobspace, type BlobspaceSlot } from './blobspace.ts'
+import { FEATURED_ETHRADIO_STREAMS } from './featured.ts'
+import { EthRadioPlayer } from './player.ts'
+import { reconstructSegment } from './reconstruct.ts'
+import { StationIndex, type StationSegment } from './station.ts'
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+export type ScreenState = 'offline' | 'scheduled' | 'live'
+
+export interface EthRadioCallbacks {
+  log: (msg: string) => void
+  setStatus: (s: string) => void
+  setScreen: (state: ScreenState, text?: string) => void
+  showPane: (id: string) => void
+}
+
+export interface EthRadioTab {
+  /** Tune to whatever streamId is currently in the #streamId input, latest known segment. */
+  tuneLatest: () => Promise<void>
+  /** Tune to whatever streamId is currently in the #streamId input, from sequence 0. */
+  tuneStart: () => Promise<void>
+}
+
+/** Wires every control that drives the eth-radio tuner. Call once at startup. */
+export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
+  const { log, setStatus, setScreen, showPane } = cb
+  const video = $<HTMLVideoElement>('video')
+
+  const networkSel = $<HTMLSelectElement>('network')
+  const rpcInput = $<HTMLInputElement>('rpc')
+  const beaconInput = $<HTMLInputElement>('beacon')
+  const stationInput = $<HTMLInputElement>('station')
+  const fromBlockInput = $<HTMLInputElement>('fromBlock')
+  const streamIdInput = $<HTMLInputElement>('streamId')
+  const powerBtn = $<HTMLButtonElement>('power')
+  const startBtn = $<HTMLButtonElement>('tune-start')
+  const saveBtn = $<HTMLButtonElement>('save')
+  const muteBtn = $<HTMLButtonElement>('mute')
+  const quickInput = $<HTMLInputElement>('quick')
+  const featuredEl = $('featured')
+  const knownStreamsEl = $('known-streams')
+  const blobspaceEl = $('blobspace')
+
+  if (!streamIdInput.value.trim()) streamIdInput.value = DEFAULT_STREAM_ID
+
+  function applyPreset(chainId: number): void {
+    const preset = STATION_CHAIN_PRESETS[chainId]
+    if (!preset) return
+    rpcInput.value = preset.rpcUrl
+    beaconInput.value = preset.beaconUrl
+    stationInput.value = preset.stationAddress
+    fromBlockInput.value = preset.fromBlock.toString()
+  }
+  networkSel.value = String(DEFAULT_CHAIN_ID)
+  applyPreset(DEFAULT_CHAIN_ID)
+  networkSel.addEventListener('change', () => applyPreset(Number(networkSel.value)))
+
+  // Two independent cancellation counters: tuneEpoch invalidates an in-flight
+  // tune() when a newer one starts; connEpoch invalidates the polling/blobspace
+  // background loops when the connection (rpc/station/fromBlock) changes.
+  // Kept separate so incrementing one never races the other's session check.
+  let tuneEpoch = 0
+  let connEpoch = 0
+  let client: PublicClient | undefined
+  let index: StationIndex | undefined
+  let connectedKey: string | undefined
+  let tunedStreamId: string | null = null
+  let lastReconstructed: { streamId: string; seq: number; bytes: Uint8Array } | undefined
+
+  async function reconstruct(seg: StationSegment) {
+    if (!client) throw new Error('not connected')
+    const beacon = beaconInput.value.trim()
+    const result = await reconstructSegment(client, beacon, seg, log)
+    lastReconstructed = { streamId: result.segment.streamId, seq: result.segment.sequence, bytes: result.bytes }
+    setScreen('live')
+    setStatus(`live — ${result.segment.streamId} seg ${result.segment.sequence}${result.sha256Match ? '' : ' (HASH MISMATCH)'}`)
+    return result
+  }
+
+  const player = new EthRadioPlayer(video, reconstruct, log)
+
+  video.addEventListener('waiting', () => setStatus('buffering…'))
+
+  // Sound toggle. The player starts every fresh tune-in muted (autoplay policy)
+  // and otherwise leaves video.muted alone across automatic segment swaps, so
+  // this just reflects/toggles it — 'volumechange' keeps the icon in sync even
+  // when the player itself flips the flag on tune-in.
+  function syncMuteButton(): void {
+    muteBtn.textContent = video.muted ? '🔇' : '🔊'
+    muteBtn.title = video.muted ? 'unmute' : 'mute'
+  }
+  video.addEventListener('volumechange', syncMuteButton)
+  syncMuteButton()
+  muteBtn.addEventListener('click', () => {
+    video.muted = !video.muted
+    if (!video.muted && video.paused) void video.play().catch(() => {})
+  })
+
+  // ── featured / known-streams lists ─────────────────────────────────────────
+  function tuneToStreamId(streamId: string): void {
+    streamIdInput.value = streamId
+    showPane('pane-live')
+    void tuneLatest().catch(onError)
+  }
+
+  function renderFeatured(): void {
+    featuredEl.replaceChildren()
+    for (const f of FEATURED_ETHRADIO_STREAMS) {
+      const row = document.createElement('div')
+      row.className = 'schedule-row'
+      const btn = document.createElement('button')
+      btn.textContent = 'tune in'
+      btn.addEventListener('click', () => tuneToStreamId(f.streamId))
+      const info = document.createElement('div')
+      info.textContent = f.title
+      row.append(btn, info)
+      featuredEl.append(row)
+    }
+  }
+  renderFeatured()
+
+  function renderKnownStreams(): void {
+    if (!index) return
+    const streams = index.streams().sort((a, b) => b.count - a.count)
+    knownStreamsEl.replaceChildren()
+    if (!streams.length) {
+      knownStreamsEl.textContent = '(no streams discovered in the scanned range yet)'
+      return
+    }
+    for (const s of streams) {
+      const row = document.createElement('div')
+      row.className = 'schedule-row'
+      const btn = document.createElement('button')
+      btn.textContent = 'tune in'
+      btn.addEventListener('click', () => tuneToStreamId(s.streamId))
+      const info = document.createElement('div')
+      info.textContent = `${s.streamId} — ${s.count} segment${s.count === 1 ? '' : 's'}, latest seq ${s.latestSequence}`
+      row.append(btn, info)
+      knownStreamsEl.append(row)
+    }
+  }
+
+  // ── blobspace panel ─────────────────────────────────────────────────────────
+  function renderBlobspace(slots: BlobspaceSlot[]): void {
+    blobspaceEl.replaceChildren()
+    for (const slot of slots) {
+      const cell = document.createElement('div')
+      cell.className = 'blobspace-slot'
+      cell.title = `slot ${slot.slot}${slot.error ? ` — ${slot.error}` : ''}`
+      if (slot.error) cell.classList.add('bs-error')
+      else if (!slot.blobs.length) cell.classList.add('bs-empty')
+      else {
+        for (const b of slot.blobs) {
+          const dot = document.createElement('span')
+          dot.className = b.ours ? 'bs-blob bs-ours' : 'bs-blob'
+          cell.append(dot)
+        }
+      }
+      blobspaceEl.append(cell)
+    }
+  }
+
+  async function refreshBlobspace(): Promise<void> {
+    const beacon = beaconInput.value.trim()
+    if (!beacon || !index) return
+    const ours = tunedStreamId ? index.allVersionedHashesFor(tunedStreamId) : new Set<string>()
+    const slots = await fetchRecentBlobspace(beacon, ours, BLOBSPACE_SLOT_COUNT, log)
+    renderBlobspace(slots)
+  }
+
+  function startBlobspaceLoop(myEpoch: number): void {
+    void (async () => {
+      while (connEpoch === myEpoch) {
+        await refreshBlobspace().catch((err) => log(`blobspace: ${(err as Error).message ?? err}`))
+        await sleep(BLOBSPACE_REFRESH_MS)
+      }
+    })()
+  }
+
+  // ── connection + polling ────────────────────────────────────────────────────
+  function startPolling(c: PublicClient, stationAddr: string, idx: StationIndex, myEpoch: number): void {
+    void (async () => {
+      while (connEpoch === myEpoch) {
+        await sleep(POLL_INTERVAL_MS)
+        if (connEpoch !== myEpoch) return
+        try {
+          const added = await idx.pollOnce(c, stationAddr)
+          if (added.length) {
+            renderKnownStreams()
+            for (const seg of added) player.onNewSegment(seg)
+          }
+        } catch (err) {
+          log(`poll error: ${(err as Error).message ?? err}`)
+        }
+      }
+    })()
+  }
+
+  async function ensureConnected(): Promise<{ client: PublicClient; index: StationIndex }> {
+    const rpc = rpcInput.value.trim()
+    const stationAddr = stationInput.value.trim()
+    const fromBlockStr = fromBlockInput.value.trim() || '0'
+    if (!rpc) throw new Error('rpc URL is required (設定 Config)')
+    if (!stationAddr) {
+      throw new Error(
+        'no station address configured for this network — set one in 設定 Config, or switch network to sepolia',
+      )
+    }
+    const key = `${rpc}|${stationAddr}|${fromBlockStr}`
+    if (client && index && key === connectedKey) return { client, index }
+
+    connEpoch++
+    const myEpoch = connEpoch
+    client = createPublicClient({ transport: http(rpc) })
+    index = new StationIndex(log)
+    connectedKey = key
+
+    setStatus('scanning station logs')
+    setScreen('offline', 'SCANNING…')
+    const fromBlock = BigInt(fromBlockStr)
+    log(`scanning ${stationAddr} from block ${fromBlock}…`)
+    await index.bootstrap(client, stationAddr, fromBlock)
+    const streams = index.streams()
+    const total = streams.reduce((n, s) => n + s.count, 0)
+    log(`discovered ${streams.length} stream(s), ${total} segment(s) total`)
+    renderKnownStreams()
+
+    startPolling(client, stationAddr, index, myEpoch)
+    startBlobspaceLoop(myEpoch)
+
+    return { client, index }
+  }
+
+  function onError(err: unknown): void {
+    log(`error: ${(err as Error).message ?? err}`)
+    setStatus('error')
+    setScreen('offline', 'BLOBCAST OFFLINE')
+  }
+
+  async function tuneLatest(): Promise<void> {
+    tuneEpoch++
+    const mySession = tuneEpoch
+    const streamId = streamIdInput.value.trim() || DEFAULT_STREAM_ID
+    streamIdInput.value = streamId
+    setScreen('offline', 'CONNECTING…')
+    setStatus('connecting')
+    const { index: idx } = await ensureConnected()
+    if (tuneEpoch !== mySession) return // superseded
+    tunedStreamId = streamId
+    setStatus(`tuning ${streamId}`)
+    setScreen('scheduled', 'TUNING IN…')
+    await player.tuneToLatest(streamId, idx.segmentsFor(streamId))
+  }
+
+  async function tuneStart(): Promise<void> {
+    tuneEpoch++
+    const mySession = tuneEpoch
+    const streamId = streamIdInput.value.trim() || DEFAULT_STREAM_ID
+    streamIdInput.value = streamId
+    setScreen('offline', 'CONNECTING…')
+    setStatus('connecting')
+    const { index: idx } = await ensureConnected()
+    if (tuneEpoch !== mySession) return
+    tunedStreamId = streamId
+    setStatus(`tuning ${streamId} from start`)
+    setScreen('scheduled', 'TUNING IN…')
+    await player.tuneToSequence(streamId, 0, idx.segmentsFor(streamId))
+  }
+
+  powerBtn.addEventListener('click', () => void tuneLatest().catch(onError))
+  startBtn.addEventListener('click', () => void tuneStart().catch(onError))
+
+  saveBtn.addEventListener('click', () => {
+    if (!lastReconstructed) return log('nothing to save yet — tune in first')
+    const blob = new Blob([lastReconstructed.bytes as BlobPart], { type: 'video/webm' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${lastReconstructed.streamId}-seg${lastReconstructed.seq}.webm`
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 5000)
+    log(`downloaded ${lastReconstructed.streamId}#${lastReconstructed.seq} (${lastReconstructed.bytes.length} B, WebM)`)
+  })
+
+  quickInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return
+    const value = quickInput.value.trim()
+    if (!value) return
+    tuneToStreamId(value)
+  })
+
+  return { tuneLatest, tuneStart }
+}
