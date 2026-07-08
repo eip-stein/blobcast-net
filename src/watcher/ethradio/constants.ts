@@ -67,3 +67,15 @@ export const BLOBSPACE_REFRESH_MS = 15_000
 
 /** How many recent slots the blobspace panel shows. */
 export const BLOBSPACE_SLOT_COUNT = 10
+
+/** Beacon chain constant, not eth-radio-specific. */
+export const SLOTS_PER_EPOCH = 32
+/**
+ * MIN_EPOCHS_FOR_BLOB_SIDECARS_REQUESTS — beacon nodes are only required to
+ * keep serving blob sidecars for this many epochs (~18.2 days) after a slot;
+ * past that, blobs are typically pruned and only archives (e.g. Blobscan)
+ * still have the data. Segments older than this can still be found on-chain
+ * (the SegmentPublished event itself is permanent) but their raw bytes may no
+ * longer be reconstructable through the beacon API this app uses.
+ */
+export const BLOB_RETENTION_EPOCHS = 4096

@@ -12,7 +12,7 @@ import {
   POLL_INTERVAL_MS,
   STATION_CHAIN_PRESETS,
 } from './constants.ts'
-import { fetchRecentBlobspace, type BlobspaceSlot } from './blobspace.ts'
+import { fetchRecentBlobspace, relativeAge, type BlobspaceSlot } from './blobspace.ts'
 import { FEATURED_ETHRADIO_STREAMS } from './featured.ts'
 import { EthRadioPlayer } from './player.ts'
 import { reconstructSegment } from './reconstruct.ts'
@@ -56,6 +56,7 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
   const featuredEl = $('featured')
   const knownStreamsEl = $('known-streams')
   const blobspaceEl = $('blobspace')
+  const blobspaceRangeEl = $('blobspace-range')
 
   if (!streamIdInput.value.trim()) streamIdInput.value = DEFAULT_STREAM_ID
 
@@ -168,12 +169,37 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
   }
 
   // ── blobspace panel ─────────────────────────────────────────────────────────
+  // Slots arrive pre-sorted ascending by slot number (oldest -> newest, see
+  // blobspace.ts) so the grid reads left-to-right as a timeline.
+  /** Below this many epochs remaining (~1 day), flag the slot as expiring soon. */
+  const RETENTION_WARN_EPOCHS = 225
+
+  function retentionBadge(slot: BlobspaceSlot): { icon: string; note: string } | null {
+    if (slot.epochsUntilPruned === null) return null
+    if (slot.epochsUntilPruned <= 0) {
+      return { icon: '🚫', note: 'outside the beacon retention window — blobs are likely pruned' }
+    }
+    if (slot.epochsUntilPruned <= RETENTION_WARN_EPOCHS) {
+      return { icon: '⏳', note: `unavailable in ~${slot.epochsUntilPruned} epoch${slot.epochsUntilPruned === 1 ? '' : 's'}` }
+    }
+    return null
+  }
+
   function renderBlobspace(slots: BlobspaceSlot[]): void {
     blobspaceEl.replaceChildren()
     for (const slot of slots) {
       const cell = document.createElement('div')
       cell.className = 'blobspace-slot'
-      cell.title = `slot ${slot.slot}${slot.error ? ` — ${slot.error}` : ''}`
+      const age = relativeAge(slot.timestampMs)
+      const badge = retentionBadge(slot)
+      cell.title = [
+        `slot ${slot.slot}`,
+        age,
+        badge ? badge.note : null,
+        slot.error ? `error: ${slot.error}` : null,
+      ]
+        .filter(Boolean)
+        .join(' — ')
       if (slot.error) cell.classList.add('bs-error')
       else if (!slot.blobs.length) cell.classList.add('bs-empty')
       else {
@@ -183,7 +209,22 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
           cell.append(dot)
         }
       }
+      if (badge) {
+        const icon = document.createElement('span')
+        icon.className = 'bs-retention-icon'
+        icon.textContent = badge.icon
+        cell.append(icon)
+      }
       blobspaceEl.append(cell)
+    }
+
+    const withAge = slots.filter((s) => s.timestampMs !== null)
+    if (withAge.length) {
+      const oldest = withAge[0]!
+      const newest = withAge[withAge.length - 1]!
+      blobspaceRangeEl.textContent = `${relativeAge(oldest.timestampMs)} → ${relativeAge(newest.timestampMs)}`
+    } else {
+      blobspaceRangeEl.textContent = ''
     }
   }
 
