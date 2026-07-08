@@ -94,10 +94,14 @@ The watcher needs the same beacon URL in its config tab (presets exist for chain
 1 / 11155111 / 31337). Blob retrieval maps execution block N to a beacon block via
 block N+1's `parentBeaconBlockRoot` (EIP-4788).
 
-**Cell proofs:** viem builds the pre-Fusaka v0 blob-proof wrapper; post-Fusaka
-mempools expect EIP-7594 cell proofs. Verified on Sepolia (July 2026): providers
-convert — v0-wrapper txs are accepted and mined. If a provider ever rejects one,
-build the sidecar manually with c-kzg's `computeCellsAndKzgProofs`.
+**Cell proofs:** viem only builds the pre-Fusaka v0 blob-proof wrapper, and
+post-Fusaka mempools expect EIP-7594 cell proofs — providers convert
+inconsistently (confirmed flaky on a load-balanced endpoint). `BlobSender`
+(`src/core/sender.ts` + `src/core/blobtx.ts`) sidesteps this entirely: off
+anvil it signs the canonical tx and assembles the real
+`rlp([tx_payload_body, 1, blobs, commitments, cell_proofs])` wrapper itself
+(128 cell proofs/blob), the same on Node (c-kzg) and in the browser (kzg-wasm).
+Verified on Sepolia with the real wrapper, not provider conversion.
 
 **Broadcasting needs an RPC that accepts large request bodies.** A 6-blob
 `eth_sendRawTransaction` is a ~1.6 MB JSON-RPC call; free public endpoints (e.g.
@@ -115,6 +119,35 @@ Mainnet checklist:
 - One tx per block keeps you inside geth blobpool rules (no nonce gaps, ~16 pending cap).
 - Sustained streaming consumes ~40% of the 14-blob/block network target — you are
   bidding against L2s; expect the blob base fee to notice.
+
+## Broadcasting from the browser
+
+The watcher's **配信 Broadcast** tab streams a local video file without the CLI —
+no ffmpeg, no `.env` key, no server. It runs the whole broadcaster pipeline in-tab:
+
+1. Pick a file, hit **encode** — WebCodecs + [mediabunny](https://mediabunny.dev)
+   decode and re-encode to AV1/Opus, reusing the CLI's exact box-splitter
+   (`src/broadcaster/mp4split.ts`) and overshoot-retry budget loop, so browser
+   and ffmpeg output are byte-shape-identical.
+2. **Create session key** — a fresh EOA generated in-page, kept in memory only
+   (never localStorage, nothing survives a reload). Blob txs are EOA-only, so
+   this is a burner key, not account abstraction.
+3. **Fund** — on a real network, one wallet popup (`eth_sendTransaction`) sends
+   the session key a small balance; after that it signs every segment itself,
+   with **zero further prompts**. On anvil this is automatic (funded from the
+   well-known dev account) so there's nothing to click while testing locally.
+4. **GO LIVE** — publishes the manifest, then paces segments exactly like the
+   CLI. KZG proving (commitments, blob proof, 128 EIP-7594 cell proofs — via
+   [kzg-wasm](https://github.com/ethereumjs/kzg-wasm) in a Web Worker) for
+   segment *i+1* overlaps the wait for segment *i*'s slot, so the ~2–5 s/blob
+   proving cost doesn't stall the 12 s cadence.
+5. **Sweep back** — returns the session key's remaining balance to the funder
+   in one self-signed tx (no popup) once the stream ends. A `beforeunload`
+   guard warns before closing the tab while the key still holds funds.
+
+Security model: the session key is exactly as trusted as any hot wallet with a
+small balance — fund it with only what one stream costs (mainnet: ~$10–15/hr,
+see below), and prefer testnet while trying this out. It never touches disk.
 
 ## Deploying the watcher (IPFS + GNS)
 
@@ -141,11 +174,14 @@ the log. A `.gwei` name effectively becomes a **channel handle**.
 ## Layout
 
 ```
-src/core/         wire format, blob codec (exact toBlobs inverse), blob fetch, presets
-src/broadcaster/  cli, ffmpeg encode (capped-CRF auto-tuned), mp4 box splitter,
-                  blob sender (kzg, nonce, fee bumps), live pacer
-src/watcher/      Vite browser app: chain follower, blob fetch, MSE player, retro UI
-scripts/          m1-echo roundtrip test, sample clip generator
+src/core/            wire format, blob codec (exact toBlobs inverse), blob fetch,
+                     presets, isomorphic BlobSender + EIP-7594 wrapper builder
+src/broadcaster/     cli, ffmpeg encode (capped-CRF auto-tuned), mp4 box splitter,
+                     Node BlobSender (c-kzg), live pacer
+src/watcher/         Vite browser app: chain follower, blob fetch, MSE player, retro UI
+src/watcher/broadcast/  browser-side broadcasting: session key, kzg-wasm Web Worker,
+                     mediabunny encoder, pacer, the 配信 tab's UI wiring
+scripts/             m1-echo roundtrip test, sample clip generator
 ```
 
 Note: the watcher deliberately does not use viem's `fromBlobs` — it mis-detects the
