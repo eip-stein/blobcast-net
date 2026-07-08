@@ -1,0 +1,5 @@
+node_modules/
+dist/
+samples/
+.env
+recovered*.mp4
