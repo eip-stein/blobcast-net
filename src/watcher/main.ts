@@ -47,6 +47,20 @@ function setStatus(s: string) {
 
 setScreen('offline')
 
+// Idle-screen receiver clock: the offline overlay (index.html #offline) mimics
+// the eth-radio receiver frame; its TIME cell ticks a live UTC clock so the
+// "standby" screen reads as a powered-on tuner rather than a frozen mockup.
+const clockEl = document.getElementById('rfe-clock')
+if (clockEl) {
+  const tick = () => {
+    const d = new Date()
+    const p = (n: number) => String(n).padStart(2, '0')
+    clockEl.textContent = `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} UTC`
+  }
+  tick()
+  setInterval(tick, 1000)
+}
+
 // ── 配信 Broadcast tab: kept present-but-disabled (see index.html's
 // .pane-disabled / `disabled` attributes) — all its buttons carry `disabled`
 // so none of this ever fires, but it's wired anyway so nothing throws if the

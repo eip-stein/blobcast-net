@@ -4,277 +4,311 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>BLOBCASTNET — 直播</title>
+  <!-- Design refresh (claude.ai/design "Page design refresh"): Inter + IBM Plex
+       Mono. External link — the app already requires network (RPC/beacon), so a
+       fully-offline scenario doesn't apply; if the fonts can't load it falls back
+       to the system UI/monospace stack below. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --green: #7dc861;
-      --green-pale: #eaf7e4;
-      --green-line: #58a83e;
-      --navy: #1a2a7c;
-      --bezel: #93cf76;
-      --bezel-dark: #6faf54;
-      --muted: #556;
-      --ink: #14161a;
-      --log-bg: #10240e;
-      --log-fg: #7bd06a;
-      --danger: #a33;
-      --danger-bg: #3a1616;
-      --danger-fg: #f2c9c9;
+      --bg: #f4f3ee;
+      --ink: #1a1c22;
+      --heading: #171922;
+      --muted: #6b6f7c;
+      --muted2: #8b8f9c;
+      --navy: #2437a8;
+      --navy-dark: #1c2c8c;
+      --link: #3a4fc4;
+      --card: #fbfaf6;
+      --card-line: #e0dfd7;
+      --input-line: #dcdbd4;
+      --bezel: #8ccf4e;
+      --green-ink: #3f6b1f;
+      --green-line: #5c9130;
+      --green-pale: #e8f5d9;
+      --toggle-line: #cfe0c4;
+      --screen: #080b08;
+      --screen-line: rgba(150,220,120,0.14);
+      --screen-fg: #e7f2da;
+      --screen-dim: #5f7f47;
+      --screen-key: #5f7f47;
+      --screen-val: #bfe39f;
+      --danger: #e5484d;
+      --danger-dark: #b8353a;
       --focus: var(--navy);
-      --r-sm: 3px;
-      --r-md: 6px;
-      --r-lg: 12px;
-      /* Caps the whole app to a centered column so the framed area stays
-         proportional to its ~860px content instead of sprawling full-width
-         (leaving lopsided navy margins) on wide displays. */
+      --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --r-sm: 5px;
+      --r-md: 11px;
+      --r-lg: 16px;
+      /* Caps the header / tab bar / stage content to a centered column so the
+         full-width gradient band stays proportional on wide displays. */
       --page-max: 1180px;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; min-height: 100vh; background: #f4f4f0; color: #222;
-      font: 14px/1.45 "MS Gothic", "Hiragino Kaku Gothic ProN", Osaka-mono, ui-monospace, monospace;
+      margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+      font: 15px/1.5 var(--font-ui);
+      -webkit-font-smoothing: antialiased;
     }
-    button { cursor: pointer; transition: background-color .15s ease, filter .15s ease, box-shadow .15s ease; }
+    a { color: var(--link); text-decoration: none; }
+    a:hover { color: var(--navy-dark); }
+    button { cursor: pointer; font-family: var(--font-ui); transition: background-color .15s ease, filter .15s ease, box-shadow .15s ease, color .15s ease; }
     button:disabled { cursor: not-allowed; }
     button:focus-visible, input:focus-visible, select:focus-visible {
       outline: 2px solid var(--focus); outline-offset: 2px;
     }
-    .hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
-    .hint--lead { margin: 0 0 10px; }
-    .hint--legend { margin: 8px 0 0; font-size: 11px; color: var(--muted); }
-    .hint--inline { margin: 0 0 0 10px; font-size: 12px; color: var(--muted); }
-    .field-value { font-size: 12px; }
+    @keyframes bc-blink { 0%, 60% { opacity: 1; } 61%, 100% { opacity: .25; } }
+
+    .hint { margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+    .hint--lead { margin: 0 0 12px; }
+    .hint--legend { margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+    .hint--inline { margin-left: 10px; font-size: 13px; color: var(--muted); }
+    .field-value { font-family: var(--font-mono); font-size: 13px; }
 
     /* ── header ─────────────────────────────────────────── */
     header {
       display: flex; align-items: center; gap: 24px;
-      padding: 12px 20px 8px; max-width: var(--page-max); margin-inline: auto;
+      padding: 22px 28px 0; max-width: var(--page-max); margin-inline: auto;
     }
-    .wordmark { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .wordmark { display: flex; align-items: center; gap: 11px; flex-shrink: 0; }
     .wordmark .star {
       width: 34px; height: 34px; border-radius: 50%;
-      border: 3px solid var(--navy); display: grid; place-items: center;
-      color: var(--navy); font-size: 18px; font-weight: bold;
+      border: 2px solid var(--navy); display: grid; place-items: center;
+      color: var(--navy); font-size: 17px;
     }
-    .wordmark b { color: var(--navy); font-size: 26px; letter-spacing: 1px; }
-    .wordmark span { color: #b9b9b9; font-size: 26px; font-weight: bold; }
-    .searchwrap { flex: 1; display: flex; justify-content: center; }
+    .wordmark b { color: var(--heading); font-size: 23px; font-weight: 800; letter-spacing: -0.5px; }
+    .wordmark span { color: #a7abb8; font-size: 23px; font-weight: 700; letter-spacing: -0.5px; }
+    .searchwrap { flex: 1; display: flex; }
     #quick {
-      width: min(560px, 90%); padding: 10px 18px; font: inherit;
-      border: 1px solid #cfcfcf; border-radius: 22px; background: #fff;
-      box-shadow: 0 1px 3px rgba(0,0,0,.08) inset; outline: none;
+      width: 100%; height: 46px; padding: 0 18px; font: inherit; font-size: 15px;
+      border: 1px solid var(--input-line); border-radius: var(--r-md); background: #fff;
+      color: var(--ink); outline: none;
     }
-    #quick:focus { border-color: var(--green-line); }
+    #quick:focus { border-color: var(--link); box-shadow: 0 0 0 3px rgba(58,79,196,.12); }
 
     /* ── network switch (segmented testnet/mainnet toggle) ─── */
     .netswitch {
-      display: flex; flex: none; border: 1px solid var(--green-line);
-      border-radius: var(--r-md); overflow: hidden; background: var(--green-pale);
+      display: flex; flex: none; border: 1px solid var(--toggle-line);
+      border-radius: var(--r-md); overflow: hidden; background: #fff;
     }
     .netswitch button {
-      font: inherit; padding: 5px 14px; border: none; background: transparent;
-      color: #667; line-height: 1.1; text-align: center;
-      display: flex; flex-direction: column; align-items: center; gap: 1px;
-      border-left: 1px solid var(--green-line);
+      padding: 9px 16px; border: none; background: #fff;
+      color: var(--muted2); line-height: 1.15; text-align: center;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
     }
-    .netswitch button:first-child { border-left: none; }
-    .netswitch button small { font-size: 9px; letter-spacing: 1px; opacity: .7; text-transform: uppercase; }
-    .netswitch button:hover:not(.active) { background: #d9efce; }
-    .netswitch button.active { background: var(--navy); color: #fff; }
-    .netswitch button.active small { opacity: .85; }
+    .netswitch button b { font-size: 13px; font-weight: 600; }
+    .netswitch button small { font-size: 10px; font-weight: 600; letter-spacing: 1px; color: #b6bac6; text-transform: uppercase; }
+    .netswitch button:hover:not(.active) { background: #f4f6f1; }
+    .netswitch button.active { background: var(--navy); }
+    .netswitch button.active b { color: #fff; font-weight: 700; }
+    .netswitch button.active small { color: #9fb0f0; }
 
-    /* ── tabs ───────────────────────────────────────────── */
-    nav { padding: 0 20px; display: flex; gap: 4px; max-width: var(--page-max); margin-inline: auto; }
+    /* ── tabs (underline) ───────────────────────────────── */
+    nav {
+      max-width: var(--page-max); margin: 20px auto 0; padding: 0 28px;
+      display: flex; gap: 4px; flex-wrap: wrap;
+    }
     nav button {
-      font: inherit; padding: 6px 16px 5px;
-      background: var(--green-pale); color: #666;
-      border: 1px solid var(--green-line); border-bottom: none;
-      border-radius: 8px 8px 0 0;
+      padding: 11px 18px; border: none; border-bottom: 2px solid transparent;
+      background: transparent; font-size: 15px; font-weight: 500; color: var(--muted2);
     }
-    nav button:hover:not(.active) { background: #d9efce; }
-    nav button.active { background: #fff; color: #111; text-decoration: underline; }
+    nav button:hover:not(.active) { color: var(--heading); }
+    nav button.active { border-bottom-color: var(--heading); color: var(--heading); font-weight: 600; }
 
-    /* ── main framed area ───────────────────────────────── */
-    /* No min-height floor here: main (and its cityscape backdrop) shrink-wrap
-       the active pane. The text panes carry their own 76vh floor via .pane so
-       they still fill the frame; the live pane deliberately hugs its content
-       (see below) so a tall viewport doesn't leave dead navy below the
-       blobspace panel. */
+    /* ── main stage: full-width gradient band + CSS skyline ── */
     main {
-      margin: 0 auto 20px; width: calc(100% - 40px); max-width: var(--page-max);
-      border: 2px solid var(--green-line); border-radius: 4px;
-      position: relative; overflow: hidden;
-      background: #26306e;
+      position: relative; overflow: hidden; border-top: 1px solid #d8d7d0;
+      background: linear-gradient(180deg, #5666cf 0%, #4453b8 62%, #3a4aa6 100%);
     }
-    #cityscape { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    .pane { position: relative; min-height: 76vh; display: none; }
+    .skyline { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+    .bldg {
+      position: absolute; bottom: 0; background-color: rgba(52,68,150,.5);
+      background-image: radial-gradient(rgba(226,226,214,.5) 1.1px, transparent 1.3px);
+      background-size: 15px 20px; background-position: 6px 8px;
+    }
+    .bldg.dark { background-color: rgba(38,52,120,.55); }
+    .sun-line { position: absolute; left: -8%; width: 120%; height: 1px; }
+
+    .pane {
+      position: relative; z-index: 1; max-width: var(--page-max); margin-inline: auto;
+      padding: 52px 28px 60px; min-height: 76vh; display: none;
+    }
     .pane.active { display: block; }
+    #pane-live { min-height: auto; }
 
     /* ── TV set ─────────────────────────────────────────── */
-    /* min-height:auto (overriding .pane's 76vh) so the framed area hugs the
-       TV + tuner + blobspace stack with just the 4vh padding above and below,
-       instead of stretching to 76vh and leaving dead navy on tall viewports. */
-    #pane-live { display: none; min-height: auto; place-items: center; padding: 4vh 0; }
-    #pane-live.active { display: grid; }
     .tv {
-      width: min(860px, 92%); background: linear-gradient(180deg, var(--bezel), var(--bezel-dark));
-      border-radius: 22px; padding: 16px 18px 30px;
-      box-shadow: 0 18px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.5);
-      position: relative;
+      background: var(--bezel); border-radius: 26px; padding: 16px 16px 14px;
+      box-shadow: 0 24px 60px rgba(20,30,80,.32);
     }
     .tv .brand {
-      text-align: center; color: #33502a; letter-spacing: 6px; font-size: 11px;
-      padding-bottom: 8px; text-shadow: 0 1px 0 rgba(255,255,255,.4);
+      text-align: center; font-family: var(--font-mono); font-weight: 500;
+      font-size: 13px; letter-spacing: 6px; color: var(--green-ink); padding: 8px 0 14px;
     }
     .screen {
-      background: var(--ink); border-radius: var(--r-lg); padding: 12px;
-      box-shadow: inset 0 2px 12px rgba(0,0,0,.9);
-      position: relative;
+      background: var(--screen); border-radius: 12px; overflow: hidden;
+      position: relative; font-family: var(--font-mono);
     }
-    video { display: block; width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 4px; }
+    .scanlines {
+      position: absolute; inset: 0; pointer-events: none; z-index: 3;
+      background: repeating-linear-gradient(180deg, rgba(255,255,255,.02) 0px, rgba(255,255,255,.02) 1px, transparent 1px, transparent 3px);
+    }
+    video { display: block; width: 100%; aspect-ratio: 16/9; background: #000; }
 
-    /* offline overlay: SMPTE bars + smiley */
+    /* offline overlay: eth-radio receiver frame (covered by the real video when
+       a stream plays). #offline-text carries the dynamic state text. */
     #offline {
-      position: absolute; inset: 12px; border-radius: 4px; overflow: hidden;
-      display: grid; place-items: center;
+      position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column;
+      background: var(--screen);
     }
     #offline.hidden { display: none; }
-    .bars {
-      position: absolute; inset: 0;
-      background: linear-gradient(90deg,
-        #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%, #00c000 0 57.14%,
-        #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0 100%);
+    .rf-bar { display: flex; align-items: stretch; gap: 8px; padding: 14px 16px 12px; border-bottom: 1px solid var(--screen-line); }
+    .rf-id { display: flex; align-items: center; gap: 11px; padding-right: 18px; }
+    .rf-logo {
+      width: 34px; height: 34px; border: 1px solid #d7e8c8; border-radius: 6px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: #d7e8c8; font-size: 9px; font-weight: 600; line-height: 1;
     }
-    .bars::after {
-      content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 22%;
-      background:
-        linear-gradient(90deg,
-          #00214c 0 12%, #fff 12% 24%, #32006a 24% 36%, #131313 36% 62%,
-          #0d0d0d 62% 78%, #1c1c1c 78% 100%);
+    .rf-logo span { font-size: 5px; letter-spacing: 1px; margin-top: 1px; }
+    .rf-name { color: var(--screen-fg); font-size: 16px; font-weight: 600; letter-spacing: 1px; line-height: 1.1; }
+    .rf-sub { color: #7fae5f; font-size: 8px; letter-spacing: 2px; margin-top: 2px; }
+    .rf-meta { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    .rf-cell { border: 1px solid rgba(150,220,120,.22); border-radius: 5px; padding: 7px 12px; }
+    .rf-k { color: var(--screen-key); font-size: 8px; letter-spacing: 1.5px; }
+    .rf-v { color: var(--screen-val); font-size: 12px; margin-top: 2px; letter-spacing: .5px; }
+    .rf-void {
+      flex: 1; min-height: 0; position: relative;
+      background: radial-gradient(ellipse at center, #0d120c 0%, #050705 100%);
+      display: grid; place-items: center; text-align: center;
     }
-    .offline-center { position: relative; text-align: center; z-index: 1; transform: translateY(-8%); }
-    .smiley { width: 130px; height: 130px; display: block; margin: 0 auto; }
-    .offline-banner {
-      margin-top: -18px; display: inline-block; padding: 8px 22px;
-      background: #2b2b2b; color: #f2f2f2; font-size: 26px; font-weight: bold;
-      letter-spacing: 2px; font-family: Verdana, Geneva, sans-serif;
-    }
-    /* bezel controls */
-    .tv .controls {
-      position: absolute; right: 26px; bottom: 9px; display: flex; align-items: center; gap: 8px;
-    }
-    #led { width: 7px; height: 7px; border-radius: 50%; background: #3a5c31; }
-    #led.on { background: #4dff45; box-shadow: 0 0 6px #4dff45; }
-    #power {
-      width: 40px; height: 15px; border-radius: 8px; border: 1px solid var(--danger);
-      background: linear-gradient(180deg, #e0604f, #c03a2b);
-      color: #fff; font-size: 9px; line-height: 1; display: grid; place-items: center;
-    }
-    #power.is-on {
-      background: linear-gradient(180deg, #ff8a73, #d94631);
-      box-shadow: 0 0 6px rgba(217,70,49,.7), inset 0 1px 2px rgba(0,0,0,.3);
-    }
-    #save {
-      height: 15px; border-radius: 8px; border: 1px solid #4a7a3a;
-      background: linear-gradient(180deg, #a8d894, #7ab060); color: #2b4a20;
-      font-size: 9px; line-height: 1; padding: 0 8px; display: grid; place-items: center;
-    }
-    #save:hover { filter: brightness(1.06); }
-    #mute {
-      height: 15px; border-radius: 8px; border: 1px solid #4a6a7a;
-      background: linear-gradient(180deg, #a8cdd8, #7aaab8); color: #1f3a44;
-      font-size: 9px; line-height: 1; padding: 0 8px; display: grid; place-items: center;
-    }
-    #mute:hover { filter: brightness(1.06); }
-    #status {
-      position: absolute; left: 26px; bottom: 7px; font-size: 11px; color: #2f4d27;
-    }
+    .rf-void-dot { color: #2f4023; font-size: 12px; }
+    .rf-void-text { color: #3a5227; font-size: 13px; letter-spacing: 3px; margin-top: 8px; }
+    .rf-ticker { border-top: 1px solid var(--screen-line); display: flex; }
+    .rf-now { flex: 1; padding: 12px 16px; border-right: 1px solid rgba(150,220,120,.1); }
+    .rf-now-title { color: var(--screen-fg); font-size: 17px; margin-top: 8px; font-weight: 500; }
+    .rf-tcell { border: none; border-right: 1px solid rgba(150,220,120,.1); border-radius: 0; width: 150px; padding: 12px 16px; }
+    .rf-tcell .rf-v { margin-top: 8px; }
 
-    /* ── live pane: tuner strip + blobspace panel below the TV ──────────── */
-    .tuner {
-      width: min(860px, 92%); margin: 14px auto 0;
-      background: rgba(244, 249, 240, .96); border: 2px solid var(--green-line);
-      border-radius: 6px; padding: 12px 16px;
+    /* controls row (in the bezel, below the screen) */
+    .controls-row { display: flex; align-items: center; gap: 12px; padding: 12px 6px 2px; }
+    #status { font-family: var(--font-mono); font-size: 12px; color: var(--green-ink); letter-spacing: 1px; }
+    .controls-row .spacer { flex: 1; }
+    #save, #mute {
+      display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px;
+      border: 1px solid var(--green-line); border-radius: 9px; background: var(--green-pale);
+      font-family: var(--font-mono); font-size: 11px; color: var(--green-ink);
     }
-    .tuner .cfg { grid-template-columns: 70px 1fr auto; }
-    .blobspace-panel {
-      width: min(860px, 92%); margin: 12px auto 0;
-      background: rgba(244, 249, 240, .96); border: 2px solid var(--green-line);
-      border-radius: 6px; padding: 12px 16px;
+    #mute { padding: 0 11px; font-size: 15px; }
+    #save:hover, #mute:hover { filter: brightness(1.04); }
+    #led { width: 11px; height: 11px; border-radius: 50%; background: #2f4a26; flex: none; }
+    #led.on { background: #3ddc6b; box-shadow: 0 0 8px rgba(61,220,107,.7); }
+    #power {
+      display: flex; align-items: center; justify-content: center; width: 44px; height: 34px;
+      border: none; border-radius: 9px; background: var(--danger); color: #fff; font-size: 16px;
+      box-shadow: 0 2px 0 var(--danger-dark);
     }
-    .blobspace-panel h2 { margin: 0 0 8px; font-size: 13px; color: var(--navy); }
-    .blobspace-head { display: flex; justify-content: space-between; align-items: baseline; }
-    #blobspace-range { font-size: 11px; color: var(--muted); font-family: inherit; }
-    .blobspace-grid { display: flex; gap: 4px; flex-wrap: wrap; }
+    #power.is-on { filter: brightness(1.08); box-shadow: 0 2px 0 var(--danger-dark), 0 0 10px rgba(229,72,77,.6); }
+
+    /* ── cards (stream input, blobspace, panels) ─────────── */
+    .card, .panel {
+      background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-lg);
+      box-shadow: 0 6px 20px rgba(20,30,80,.14);
+    }
+    .stream-card { margin-top: 24px; padding: 20px 22px; display: flex; align-items: center; gap: 18px; }
+    .stream-card label { font-family: var(--font-mono); font-size: 14px; color: var(--muted); letter-spacing: 1px; }
+    #streamId {
+      flex: 1; height: 46px; padding: 0 16px; border: 1px solid var(--input-line);
+      border-radius: var(--r-md); background: #fff; font-family: var(--font-mono);
+      font-size: 15px; color: var(--ink); outline: none;
+    }
+    #streamId:focus { border-color: var(--link); box-shadow: 0 0 0 3px rgba(58,79,196,.12); }
+    #tune-start {
+      padding: 0 26px; height: 46px; border: none; border-radius: var(--r-md);
+      background: var(--navy); color: #fff; font-weight: 700; font-size: 15px;
+    }
+    #tune-start:hover { background: var(--navy-dark); }
+
+    /* ── blobspace card ─────────────────────────────────── */
+    .blobspace-card { margin-top: 18px; padding: 22px 24px 24px; }
+    .blobspace-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 18px; }
+    .blobspace-head h2 { margin: 0; font-size: 17px; font-weight: 700; color: var(--navy); letter-spacing: -0.2px; }
+    .blobspace-head h2 span { color: var(--muted2); font-weight: 500; }
+    #blobspace-range { font-family: var(--font-mono); font-size: 13px; color: var(--muted2); }
+    .blobspace-grid { display: flex; gap: 10px; flex-wrap: wrap; }
     .blobspace-slot {
-      position: relative;
-      width: 26px; height: 44px; border: 1px solid var(--green-line); border-radius: var(--r-sm);
-      display: flex; flex-direction: column-reverse; gap: 1px; padding: 2px;
-      background: #0d1a0a; overflow: hidden;
+      position: relative; width: 52px; height: 66px; border-radius: 5px;
+      background: #14240d; padding: 6px 7px; display: flex; flex-direction: column-reverse;
+      gap: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); overflow: hidden;
     }
-    .blobspace-slot.bs-empty { background: #182818; }
-    .blobspace-slot.bs-error { background: var(--danger-bg); border-color: var(--danger); }
-    /* flex (not a fixed height) so any blob count — up to 9 in a single block
-       post-Pectra — divides the fixed-height slot evenly instead of overflowing it */
-    .bs-blob { display: block; flex: 1 1 0; min-height: 2px; border-radius: 1px; background: #3a5c31; }
-    .bs-blob.bs-ours { background: #4dff45; box-shadow: 0 0 3px #4dff45; }
+    .blobspace-slot.bs-empty { background: #1a2b13; }
+    .blobspace-slot.bs-error { background: #3a1616; box-shadow: inset 0 0 0 1px var(--danger); }
+    /* flex bars so any blob count (up to 9/block post-Pectra) divides the tile evenly */
+    .bs-blob { display: block; flex: 1 1 0; min-height: 3px; border-radius: 1px; background: #2c4a1e; }
+    .bs-blob.bs-ours { background: #5cc23a; box-shadow: 0 0 4px rgba(92,194,58,.5); }
     .bs-retention-icon {
-      position: absolute; top: -7px; right: -5px; font-size: 10px; line-height: 1;
+      position: absolute; top: -7px; right: -5px; font-size: 11px; line-height: 1;
       filter: drop-shadow(0 0 1px #000);
     }
+    .bs-legend { margin: 20px 0 0; font-size: 13px; line-height: 1.7; color: var(--muted); max-width: 760px; }
+    .bs-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
+    .bs-swatch.ours { background: #4fa832; margin-right: 5px; }
+    .bs-swatch.other { background: #2c4a1e; margin: 0 5px 0 8px; }
 
-    /* ── panel panes (schedule / config / log) ──────────── */
-    .panel {
-      margin: 5vh auto; width: min(760px, 92%);
-      background: rgba(244, 249, 240, .96); border: 2px solid var(--green-line);
-      border-radius: 6px; padding: 18px;
-    }
-    .panel h2 { margin: 0 0 12px; font-size: 15px; color: var(--navy); }
-    .panel h2 ~ h2 { margin-top: 16px; }
-    .cfg { display: grid; grid-template-columns: 110px 1fr; gap: 8px 10px; }
-    .cfg label { align-self: center; color: #444; }
+    /* ── panel panes (schedule / config / log / broadcast) ── */
+    .panel { padding: 24px 26px; }
+    .panel h2 { margin: 0 0 16px; font-size: 17px; font-weight: 700; color: var(--navy); letter-spacing: -0.2px; }
+    .panel h2 ~ h2 { margin-top: 22px; }
+    .cfg { display: grid; grid-template-columns: 110px 1fr; gap: 10px 12px; }
+    .cfg label { align-self: center; color: var(--muted); font-family: var(--font-mono); font-size: 13px; }
     .cfg input, .cfg select {
-      font: inherit; padding: 7px 9px; border: 1px solid #9dbb90; border-radius: var(--r-sm);
-      background: #fff; width: 100%;
+      font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--input-line);
+      border-radius: var(--r-md); background: #fff; width: 100%; color: var(--ink);
     }
-    input:disabled, select:disabled { cursor: not-allowed; background: #f0f0ec; }
-    .btnrow { margin-top: 12px; }
-    .btnrow button, .schedule-row button {
-      font: inherit; padding: 6px 18px;
-      background: var(--green-pale); border: 1px solid var(--green-line); border-radius: var(--r-sm);
+    .cfg input:focus, .cfg select:focus { border-color: var(--link); box-shadow: 0 0 0 3px rgba(58,79,196,.12); outline: none; }
+    input:disabled, select:disabled { cursor: not-allowed; background: #f1f0ea; color: var(--muted2); }
+    .btnrow { margin-top: 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btnrow button {
+      padding: 0 22px; height: 42px; border: none; border-radius: var(--r-md);
+      background: var(--navy); color: #fff; font-weight: 600; font-size: 14px;
     }
-    .btnrow button:hover:not(:disabled), .schedule-row button:hover:not(:disabled) { background: #d9efce; }
-    .schedule-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
+    .btnrow button:hover:not(:disabled) { background: var(--navy-dark); }
+    .btnrow button:disabled { background: #c9cdd8; }
+    .schedule-row { display: flex; gap: 12px; align-items: center; padding: 7px 0; }
+    .schedule-row button {
+      padding: 0 18px; height: 38px; border: 1px solid var(--green-line); border-radius: 9px;
+      background: var(--green-pale); color: var(--green-ink); font-weight: 600; font-size: 14px; flex: none;
+    }
+    .schedule-row button:hover:not(:disabled) { filter: brightness(1.04); }
     #log {
-      background: var(--log-bg); color: var(--log-fg); border: 1px solid var(--green-line); border-radius: var(--r-sm);
-      padding: 10px; height: 300px; overflow-y: auto; white-space: pre-wrap; margin: 0;
-      font-size: 12px;
+      background: #0c140b; color: var(--screen-val); border: 1px solid #24361c; border-radius: var(--r-md);
+      padding: 14px; height: 320px; overflow-y: auto; white-space: pre-wrap; margin: 0;
+      font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55;
     }
 
     /* ── disabled pane (配信 Broadcast — no longer watched by this frontend) ── */
     .pane-disabled .panel { opacity: .55; }
     .disabled-banner {
-      width: min(760px, 92%); margin: 4vh auto 0;
-      background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger-fg);
-      padding: 10px 16px; border-radius: var(--r-md); font-size: 12px;
+      background: #fdeceb; border: 1px solid #f0c9c7; color: #9a3b38;
+      padding: 14px 18px; border-radius: var(--r-md); font-size: 13px; line-height: 1.6; margin-bottom: 18px;
     }
+    .pane-disabled .panel + .panel { margin-top: 18px; }
 
     /* ── narrow screens ─────────────────────────────────── */
-    /* The header is a single non-wrapping flex row (wordmark · search · network
-       toggle); below ~700px the search input gets crushed to a sliver between
-       the wordmark and toggle. Wrap it onto its own full-width line, keep the
-       wordmark + toggle together on the first line, and let the tab bar wrap
-       instead of overflowing. */
     @media (max-width: 700px) {
-      /* Center-stack the header: the wordmark and network toggle are together
-         too wide to share a row on a phone, so let them wrap and center rather
-         than crushing the search box to a sliver between them. Search bar takes
-         its own full-width row; nav tabs wrap instead of overflowing. */
-      header { flex-wrap: wrap; justify-content: center; gap: 10px 16px; }
-      .wordmark b, .wordmark span { font-size: 22px; }
-      .wordmark .star { width: 30px; height: 30px; font-size: 16px; }
-      .searchwrap { flex-basis: 100%; order: 3; }
-      #quick { width: 100%; }
-      nav { flex-wrap: wrap; }
+      /* Center-stack the header: wordmark + toggle are together too wide to share
+         a row on a phone, so wrap and center them rather than crushing the search
+         box; search bar takes its own full-width row. */
+      header { flex-wrap: wrap; justify-content: center; gap: 12px 16px; padding-top: 18px; }
+      .wordmark b, .wordmark span { font-size: 21px; }
+      .searchwrap { order: 3; flex-basis: 100%; }
+      .pane { padding: 32px 16px 44px; }
+      .rf-meta { display: none; }               /* meta chips don't fit a phone screen */
+      .rf-tcell { display: none; }              /* keep just NOW READING in the ticker */
+      .stream-card { flex-wrap: wrap; gap: 12px; }
+      .stream-card #streamId { flex-basis: 100%; order: 3; }
     }
   </style>
 </head>
@@ -285,8 +319,8 @@
       <input id="quick" placeholder="streamId — press Enter to tune in" />
     </div>
     <div id="netswitch" class="netswitch" role="group" aria-label="network">
-      <button type="button" data-chain="11155111">testnet<small>sepolia</small></button>
-      <button type="button" data-chain="1">mainnet<small>eth</small></button>
+      <button type="button" data-chain="11155111"><b>testnet</b><small>sepolia</small></button>
+      <button type="button" data-chain="1"><b>mainnet</b><small>eth</small></button>
     </div>
   </header>
 
@@ -299,88 +333,79 @@
   </nav>
 
   <main>
-    <svg id="cityscape" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#3a49b8"/><stop offset=".55" stop-color="#2b2f86"/>
-          <stop offset="1" stop-color="#191c4f"/>
-        </linearGradient>
-        <pattern id="win" width="14" height="18" patternUnits="userSpaceOnUse">
-          <rect width="14" height="18" fill="#101430"/>
-          <rect x="2" y="3" width="6" height="7" fill="#e8ecff" opacity=".85"/>
-        </pattern>
-        <pattern id="win2" width="18" height="14" patternUnits="userSpaceOnUse">
-          <rect width="18" height="14" fill="#0c102a"/>
-          <rect x="3" y="3" width="8" height="5" fill="#ffe9b0" opacity=".7"/>
-        </pattern>
-        <filter id="dither">
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/>
-          <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.3  0 0 0 0 0.5  0 0 0 0 0.9  0 0 0 .35 0"/>
-          <feComposite in2="SourceGraphic" operator="over"/>
-        </filter>
-      </defs>
-      <g filter="url(#dither)">
-        <rect width="1600" height="900" fill="url(#sky)"/>
-        <rect x="90"  y="240" width="150" height="420" fill="url(#win)"/>
-        <rect x="270" y="140" width="200" height="520" fill="url(#win2)"/>
-        <rect x="500" y="300" width="120" height="360" fill="url(#win)"/>
-        <rect x="650" y="180" width="230" height="480" fill="url(#win2)"/>
-        <rect x="920" y="260" width="160" height="400" fill="url(#win)"/>
-        <rect x="1110" y="120" width="210" height="540" fill="url(#win2)"/>
-        <rect x="1360" y="280" width="160" height="380" fill="url(#win)"/>
-        <rect y="620" width="1600" height="280" fill="#141737"/>
-        <path d="M-50,880 C 380,700 760,760 1650,600" stroke="#0d0f2c" stroke-width="90" fill="none"/>
-        <path d="M-50,870 C 380,695 760,755 1650,595" stroke="#ff8d5a" stroke-width="6" fill="none" opacity=".8"/>
-        <path d="M-50,895 C 380,715 760,775 1650,615" stroke="#fff2c9" stroke-width="4" fill="none" opacity=".7"/>
-        <path d="M-100,760 C 500,860 1100,820 1700,880" stroke="#0d0f2c" stroke-width="70" fill="none"/>
-        <path d="M-100,755 C 500,853 1100,813 1700,873" stroke="#ffd28a" stroke-width="5" fill="none" opacity=".75"/>
-      </g>
-    </svg>
+    <div class="skyline" aria-hidden="true">
+      <div class="bldg" style="left:6%;width:95px;height:300px"></div>
+      <div class="bldg dark" style="left:11%;width:70px;height:210px"></div>
+      <div class="bldg dark" style="left:30%;width:110px;height:280px"></div>
+      <div class="bldg" style="left:64%;width:80px;height:230px"></div>
+      <div class="bldg" style="left:78%;width:120px;height:340px"></div>
+      <div class="bldg dark" style="left:87%;width:80px;height:250px"></div>
+      <div class="bldg" style="left:93%;width:60px;height:180px"></div>
+      <div class="sun-line" style="bottom:14%;background:rgba(224,138,120,.55);transform:rotate(-3deg)"></div>
+      <div class="sun-line" style="bottom:6%;background:rgba(224,138,120,.4);transform:rotate(-2deg)"></div>
+    </div>
 
     <section id="pane-live" class="pane active">
       <div class="tv">
-        <div class="brand">BLOBCAST × ETH-RADIO</div>
+        <div class="brand">BLOBCAST &nbsp;×&nbsp; ETH-RADIO</div>
         <div class="screen">
+          <div class="scanlines"></div>
           <video id="video" muted playsinline></video>
           <div id="offline">
-            <div class="bars"></div>
-            <div class="offline-center">
-              <svg class="smiley" viewBox="0 0 100 100">
-                <circle cx="50" cy="50" r="46" fill="#ffd60a" stroke="#111" stroke-width="4"/>
-                <rect x="30" y="22" width="9" height="26" rx="4.5" fill="#111"/>
-                <rect x="61" y="22" width="9" height="26" rx="4.5" fill="#111"/>
-                <path d="M26 62 q24 20 48 0" stroke="#111" stroke-width="6" fill="none" stroke-linecap="round"/>
-              </svg>
-              <div class="offline-banner" id="offline-text">BLOBCAST OFFLINE</div>
+            <div class="rf-bar">
+              <div class="rf-id">
+                <div class="rf-logo">RF<span>ETH</span></div>
+                <div>
+                  <div class="rf-name">RADIO FREE ETHEREUM</div>
+                  <div class="rf-sub">PUBLIC SIGNAL / STANDBY</div>
+                </div>
+              </div>
+              <div class="rf-meta">
+                <div class="rf-cell"><div class="rf-k">TIME</div><div class="rf-v" id="rfe-clock">--:--:-- UTC</div></div>
+                <div class="rf-cell"><div class="rf-k">SLOT</div><div class="rf-v">—</div></div>
+                <div class="rf-cell"><div class="rf-k">NONCE</div><div class="rf-v">—</div></div>
+                <div class="rf-cell"><div class="rf-k">BLOCK</div><div class="rf-v">—</div></div>
+              </div>
+            </div>
+            <div class="rf-void">
+              <div>
+                <div class="rf-void-dot">◍</div>
+                <div class="rf-void-text" id="offline-text">BLOBCAST OFFLINE</div>
+              </div>
+            </div>
+            <div class="rf-ticker">
+              <div class="rf-now"><div class="rf-k">NOW READING</div><div class="rf-now-title">— standby —</div></div>
+              <div class="rf-tcell"><div class="rf-k">PREV TX</div><div class="rf-v">—</div></div>
+              <div class="rf-tcell"><div class="rf-k">PAYLOAD</div><div class="rf-v">—</div></div>
+              <div class="rf-tcell"><div class="rf-k">HASH</div><div class="rf-v">—</div></div>
             </div>
           </div>
         </div>
-        <span id="status">offline</span>
-        <div class="controls">
-          <button id="save" title="download the currently playing segment (WebM)">録画</button>
+        <div class="controls-row">
+          <span id="status">offline</span>
+          <span class="spacer"></span>
+          <button id="save" title="download the currently playing segment (WebM)">● 録画</button>
           <button id="mute" title="unmute">🔇</button>
           <span id="led"></span>
           <button id="power" title="tune in — latest segment">⏻</button>
         </div>
       </div>
 
-      <div class="tuner">
-        <div class="cfg">
-          <label for="streamId">stream</label>
-          <input id="streamId" placeholder="rfe-baked-clock-pipe-v6" />
-          <button id="tune-start" title="jump to sequence 0 — start of stream">start</button>
-        </div>
+      <div class="card stream-card">
+        <label for="streamId">stream</label>
+        <input id="streamId" placeholder="rfe-baked-clock-pipe-v6" />
+        <button id="tune-start" title="jump to sequence 0 — start of stream">start</button>
       </div>
 
-      <div class="blobspace-panel">
+      <div class="card blobspace-card">
         <div class="blobspace-head">
-          <h2>blobspace — last slots, newest → oldest</h2>
+          <h2>blobspace <span>— last slots, newest → oldest</span></h2>
           <span id="blobspace-range"></span>
         </div>
         <div id="blobspace" class="blobspace-grid">(tune in to populate)</div>
-        <p class="hint--legend">
-          bright green = blob belongs to the tuned stream; dim = other blobspace traffic.
-          ⏳/🚫 = blob nearing/past the ~18-day beacon retention window (hover a slot for details).
+        <p class="bs-legend">
+          <span class="bs-swatch ours"></span>bright green = blob belongs to the tuned stream;
+          <span class="bs-swatch other"></span>dim = other blobspace traffic. ⏳/🚫 = blob nearing/past the ~18-day beacon retention window (hover a slot for details).
         </p>
       </div>
     </section>
