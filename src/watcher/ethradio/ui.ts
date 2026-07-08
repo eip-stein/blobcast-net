@@ -82,6 +82,17 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
   let connectedKey: string | undefined
   let tunedStreamId: string | null = null
   let lastReconstructed: { streamId: string; seq: number; bytes: Uint8Array } | undefined
+  /** Playback on/off — independent of the discovery connection, which stays
+   * running in the background (see startPolling) so new streams keep showing
+   * up in 番組表 Schedule even while the TV is switched off. */
+  let isOn = false
+
+  function setPowerButton(on: boolean): void {
+    isOn = on
+    powerBtn.textContent = on ? '⏻' : '⏻'
+    powerBtn.title = on ? 'turn off' : 'tune in — latest segment'
+    powerBtn.classList.toggle('is-on', on)
+  }
 
   async function reconstruct(seg: StationSegment) {
     if (!client) throw new Error('not connected')
@@ -251,6 +262,7 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     log(`error: ${(err as Error).message ?? err}`)
     setStatus('error')
     setScreen('offline', 'BLOBCAST OFFLINE')
+    setPowerButton(false)
   }
 
   async function tuneLatest(): Promise<void> {
@@ -258,6 +270,7 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     const mySession = tuneEpoch
     const streamId = streamIdInput.value.trim() || DEFAULT_STREAM_ID
     streamIdInput.value = streamId
+    setPowerButton(true)
     setScreen('offline', 'CONNECTING…')
     setStatus('connecting')
     const { index: idx } = await ensureConnected()
@@ -273,6 +286,7 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     const mySession = tuneEpoch
     const streamId = streamIdInput.value.trim() || DEFAULT_STREAM_ID
     streamIdInput.value = streamId
+    setPowerButton(true)
     setScreen('offline', 'CONNECTING…')
     setStatus('connecting')
     const { index: idx } = await ensureConnected()
@@ -283,7 +297,23 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     await player.tuneToSequence(streamId, 0, idx.segmentsFor(streamId))
   }
 
-  powerBtn.addEventListener('click', () => void tuneLatest().catch(onError))
+  /** Stops playback only — the discovery connection (getLogs polling, known-streams
+   * list, blobspace panel) keeps running in the background so new streams are
+   * still discoverable with the TV switched off. */
+  function turnOff(): void {
+    tuneEpoch++ // invalidate any in-flight tune so it can't resurrect playback
+    player.stop()
+    tunedStreamId = null
+    setPowerButton(false)
+    setStatus('offline')
+    setScreen('offline', 'BLOBCAST OFFLINE')
+    log('turned off')
+  }
+
+  powerBtn.addEventListener('click', () => {
+    if (isOn) turnOff()
+    else void tuneLatest().catch(onError)
+  })
   startBtn.addEventListener('click', () => void tuneStart().catch(onError))
 
   saveBtn.addEventListener('click', () => {
@@ -306,6 +336,26 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     if (!value) return
     tuneToStreamId(value)
   })
+
+  // Discovery (getLogs scan + polling) starts on load, independent of tuning in —
+  // otherwise 番組表 Schedule stays stuck showing only the 3 hardcoded featured
+  // entries until the user already knows a streamId to tune into, and a brand
+  // new stream that isn't in that hardcoded list is invisible until they do.
+  // Playback (isOn) stays off until the user actually tunes in or hits power.
+  // ensureConnected() sets its own status/screen state ("SCANNING…") while this
+  // runs; reset back to a plain "off" state once done, unless the user has
+  // already hit power/tune in the meantime (isOn / tuneEpoch changed).
+  {
+    const bootEpoch = tuneEpoch
+    ensureConnected()
+      .then(() => {
+        if (tuneEpoch === bootEpoch && !isOn) {
+          setStatus('ready')
+          setScreen('offline', 'BLOBCAST OFFLINE')
+        }
+      })
+      .catch((err) => log(`auto-connect: ${(err as Error).message ?? err}`))
+  }
 
   return { tuneLatest, tuneStart }
 }
