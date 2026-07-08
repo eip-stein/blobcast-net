@@ -91,7 +91,6 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
 
   function setPowerButton(on: boolean): void {
     isOn = on
-    powerBtn.textContent = on ? '⏻' : '⏻'
     powerBtn.title = on ? 'turn off' : 'tune in — latest segment'
     powerBtn.classList.toggle('is-on', on)
   }

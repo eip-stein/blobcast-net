@@ -12,12 +12,33 @@
       --navy: #1a2a7c;
       --bezel: #93cf76;
       --bezel-dark: #6faf54;
+      --muted: #556;
+      --ink: #14161a;
+      --log-bg: #10240e;
+      --log-fg: #7bd06a;
+      --danger: #a33;
+      --danger-bg: #3a1616;
+      --danger-fg: #f2c9c9;
+      --focus: var(--navy);
+      --r-sm: 3px;
+      --r-md: 6px;
+      --r-lg: 12px;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0; min-height: 100vh; background: #f4f4f0; color: #222;
       font: 14px/1.45 "MS Gothic", "Hiragino Kaku Gothic ProN", Osaka-mono, ui-monospace, monospace;
     }
+    button { cursor: pointer; transition: background-color .15s ease, filter .15s ease, box-shadow .15s ease; }
+    button:disabled { cursor: not-allowed; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--focus); outline-offset: 2px;
+    }
+    .hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+    .hint--lead { margin: 0 0 10px; }
+    .hint--legend { margin: 8px 0 0; font-size: 11px; color: var(--muted); }
+    .hint--inline { margin: 0 0 0 10px; font-size: 12px; color: var(--muted); }
+    .field-value { font-size: 12px; }
 
     /* ── header ─────────────────────────────────────────── */
     header {
@@ -43,11 +64,12 @@
     /* ── tabs ───────────────────────────────────────────── */
     nav { padding: 0 20px; display: flex; gap: 4px; }
     nav button {
-      font: inherit; padding: 6px 16px 5px; cursor: pointer;
+      font: inherit; padding: 6px 16px 5px;
       background: var(--green-pale); color: #666;
       border: 1px solid var(--green-line); border-bottom: none;
       border-radius: 8px 8px 0 0;
     }
+    nav button:hover:not(.active) { background: #d9efce; }
     nav button.active { background: #fff; color: #111; text-decoration: underline; }
 
     /* ── main framed area ───────────────────────────────── */
@@ -74,7 +96,7 @@
       padding-bottom: 8px; text-shadow: 0 1px 0 rgba(255,255,255,.4);
     }
     .screen {
-      background: #14161a; border-radius: 12px; padding: 12px;
+      background: var(--ink); border-radius: var(--r-lg); padding: 12px;
       box-shadow: inset 0 2px 12px rgba(0,0,0,.9);
       position: relative;
     }
@@ -113,20 +135,26 @@
     #led { width: 7px; height: 7px; border-radius: 50%; background: #3a5c31; }
     #led.on { background: #4dff45; box-shadow: 0 0 6px #4dff45; }
     #power {
-      width: 40px; height: 15px; border-radius: 8px; border: 1px solid #a33;
-      background: linear-gradient(180deg, #e0604f, #c03a2b); cursor: pointer;
+      width: 40px; height: 15px; border-radius: 8px; border: 1px solid var(--danger);
+      background: linear-gradient(180deg, #e0604f, #c03a2b);
       color: #fff; font-size: 9px; line-height: 1; display: grid; place-items: center;
     }
+    #power.is-on {
+      background: linear-gradient(180deg, #ff8a73, #d94631);
+      box-shadow: 0 0 6px rgba(217,70,49,.7), inset 0 1px 2px rgba(0,0,0,.3);
+    }
     #save {
-      height: 15px; border-radius: 8px; border: 1px solid #4a7a3a; cursor: pointer;
+      height: 15px; border-radius: 8px; border: 1px solid #4a7a3a;
       background: linear-gradient(180deg, #a8d894, #7ab060); color: #2b4a20;
       font-size: 9px; line-height: 1; padding: 0 8px; display: grid; place-items: center;
     }
+    #save:hover { filter: brightness(1.06); }
     #mute {
-      height: 15px; border-radius: 8px; border: 1px solid #4a6a7a; cursor: pointer;
+      height: 15px; border-radius: 8px; border: 1px solid #4a6a7a;
       background: linear-gradient(180deg, #a8cdd8, #7aaab8); color: #1f3a44;
       font-size: 9px; line-height: 1; padding: 0 8px; display: grid; place-items: center;
     }
+    #mute:hover { filter: brightness(1.06); }
     #status {
       position: absolute; left: 26px; bottom: 7px; font-size: 11px; color: #2f4d27;
     }
@@ -145,17 +173,19 @@
     }
     .blobspace-panel h2 { margin: 0 0 8px; font-size: 13px; color: var(--navy); }
     .blobspace-head { display: flex; justify-content: space-between; align-items: baseline; }
-    #blobspace-range { font-size: 11px; color: #556; font-family: inherit; }
+    #blobspace-range { font-size: 11px; color: var(--muted); font-family: inherit; }
     .blobspace-grid { display: flex; gap: 4px; flex-wrap: wrap; }
     .blobspace-slot {
       position: relative;
-      width: 26px; height: 44px; border: 1px solid var(--green-line); border-radius: 3px;
+      width: 26px; height: 44px; border: 1px solid var(--green-line); border-radius: var(--r-sm);
       display: flex; flex-direction: column-reverse; gap: 1px; padding: 2px;
-      background: #0d1a0a;
+      background: #0d1a0a; overflow: hidden;
     }
     .blobspace-slot.bs-empty { background: #182818; }
-    .blobspace-slot.bs-error { background: #3a1616; border-color: #a33; }
-    .bs-blob { display: block; height: 5px; border-radius: 1px; background: #3a5c31; flex: none; }
+    .blobspace-slot.bs-error { background: var(--danger-bg); border-color: var(--danger); }
+    /* flex (not a fixed height) so any blob count — up to 9 in a single block
+       post-Pectra — divides the fixed-height slot evenly instead of overflowing it */
+    .bs-blob { display: block; flex: 1 1 0; min-height: 2px; border-radius: 1px; background: #3a5c31; }
     .bs-blob.bs-ours { background: #4dff45; box-shadow: 0 0 3px #4dff45; }
     .bs-retention-icon {
       position: absolute; top: -7px; right: -5px; font-size: 10px; line-height: 1;
@@ -169,32 +199,33 @@
       border-radius: 6px; padding: 18px;
     }
     .panel h2 { margin: 0 0 12px; font-size: 15px; color: var(--navy); }
+    .panel h2 ~ h2 { margin-top: 16px; }
     .cfg { display: grid; grid-template-columns: 110px 1fr; gap: 8px 10px; }
     .cfg label { align-self: center; color: #444; }
     .cfg input, .cfg select {
-      font: inherit; padding: 7px 9px; border: 1px solid #9dbb90; border-radius: 3px;
+      font: inherit; padding: 7px 9px; border: 1px solid #9dbb90; border-radius: var(--r-sm);
       background: #fff; width: 100%;
     }
+    input:disabled, select:disabled { cursor: not-allowed; background: #f0f0ec; }
     .btnrow { margin-top: 12px; }
     .btnrow button, .schedule-row button {
-      font: inherit; padding: 6px 18px; cursor: pointer;
-      background: var(--green-pale); border: 1px solid var(--green-line); border-radius: 3px;
+      font: inherit; padding: 6px 18px;
+      background: var(--green-pale); border: 1px solid var(--green-line); border-radius: var(--r-sm);
     }
-    .btnrow button:hover, .schedule-row button:hover { background: #d9efce; }
+    .btnrow button:hover:not(:disabled), .schedule-row button:hover:not(:disabled) { background: #d9efce; }
     .schedule-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
     #log {
-      background: #10240e; color: #7bd06a; border: 1px solid var(--green-line); border-radius: 3px;
+      background: var(--log-bg); color: var(--log-fg); border: 1px solid var(--green-line); border-radius: var(--r-sm);
       padding: 10px; height: 300px; overflow-y: auto; white-space: pre-wrap; margin: 0;
       font-size: 12px;
     }
 
     /* ── disabled pane (配信 Broadcast — no longer watched by this frontend) ── */
     .pane-disabled .panel { opacity: .55; }
-    .pane-disabled input, .pane-disabled button { cursor: not-allowed; }
     .disabled-banner {
       width: min(760px, 92%); margin: 4vh auto 0;
-      background: #3a1616; border: 1px solid #a33; color: #f2c9c9;
-      padding: 10px 16px; border-radius: 6px; font-size: 12px;
+      background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger-fg);
+      padding: 10px 16px; border-radius: var(--r-md); font-size: 12px;
     }
   </style>
 </head>
@@ -294,7 +325,7 @@
           <span id="blobspace-range"></span>
         </div>
         <div id="blobspace" class="blobspace-grid">(tune in to populate)</div>
-        <p style="margin:8px 0 0;font-size:11px;color:#556">
+        <p class="hint--legend">
           bright green = blob belongs to the tuned stream; dim = other blobspace traffic.
           ⏳/🚫 = blob nearing/past the ~18-day beacon retention window (hover a slot for details).
         </p>
@@ -305,9 +336,9 @@
       <div class="panel">
         <h2>番組表 — featured</h2>
         <div id="featured"></div>
-        <h2 style="margin-top:16px">discovered on-chain — newest active → oldest active</h2>
+        <h2>discovered on-chain — newest active → oldest active</h2>
         <div id="known-streams">(scanning…)</div>
-        <p style="margin:8px 0 0;font-size:11px;color:#556">
+        <p class="hint--legend">
           ⏳/🚫 = this stream's oldest segment is nearing/past the ~18-day beacon retention window.
         </p>
       </div>
@@ -331,21 +362,21 @@
         </div>
         <div class="btnrow">
           <button id="bc-encode" disabled>1. encode</button>
-          <span id="bc-encode-summary" style="margin-left:10px;font-size:12px;color:#556">(pick a file and encode)</span>
+          <span id="bc-encode-summary" class="hint--inline">(pick a file and encode)</span>
         </div>
       </div>
 
       <div class="panel">
         <h2>session key</h2>
-        <p style="margin:0 0 10px;font-size:12px;color:#556">
+        <p class="hint hint--lead">
           a fresh key generated in this tab, kept in memory only (never saved to disk).
           fund it once — on anvil this happens automatically from the default dev account;
           on a real network your wallet will ask for ONE confirmation. after that the
           session key signs every segment tx by itself, no further prompts.
         </p>
         <div class="cfg">
-          <label>address</label><div id="bc-session-addr" style="font-size:12px">(none — create one)</div>
-          <label>balance</label><div id="bc-session-balance" style="font-size:12px">—</div>
+          <label>address</label><div id="bc-session-addr" class="field-value">(none — create one)</div>
+          <label>balance</label><div id="bc-session-balance" class="field-value">—</div>
           <label for="bc-fund-amount">fund amount</label><input id="bc-fund-amount" placeholder="0.01" disabled />
         </div>
         <div class="btnrow">
@@ -360,7 +391,7 @@
         <div class="btnrow">
           <button id="bc-go-live" disabled>4. GO LIVE</button>
         </div>
-        <p id="bc-watch-url" style="margin:10px 0 0;font-size:12px;color:#556"></p>
+        <p id="bc-watch-url" class="hint"></p>
       </div>
     </section>
 
@@ -378,7 +409,7 @@
           <label for="station">station</label><input id="station" placeholder="0x… Station contract address" />
           <label for="fromBlock">from block</label><input id="fromBlock" placeholder="0" />
         </div>
-        <p style="margin:10px 0 0;font-size:12px;color:#556">
+        <p class="hint">
           the network switch fills in known-good defaults — every field stays editable.
           eth-radio is Sepolia-only today (no known mainnet Station deployment exists yet),
           so picking mainnet leaves the station address blank until one does.
