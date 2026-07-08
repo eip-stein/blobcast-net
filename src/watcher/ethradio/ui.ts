@@ -9,6 +9,7 @@ import {
   BLOBSPACE_SLOT_COUNT,
   DEFAULT_CHAIN_ID,
   DEFAULT_STREAM_ID,
+  epochsUntilPruned as epochsUntilPrunedAt,
   POLL_INTERVAL_MS,
   STATION_CHAIN_PRESETS,
 } from './constants.ts'
@@ -147,22 +148,70 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
   }
   renderFeatured()
 
-  function renderKnownStreams(): void {
-    if (!index) return
-    const streams = index.streams().sort((a, b) => b.count - a.count)
-    knownStreamsEl.replaceChildren()
+  // Block timestamps (unix seconds) are a plain execution-block header field —
+  // no beacon round-trip needed, unlike the blobspace panel's slot-based dating.
+  // Cached by block number since many streams share nearby blocks.
+  const blockTimestampCache = new Map<bigint, number>()
+  async function getBlockTimestamp(c: PublicClient, blockNumber: bigint): Promise<number | null> {
+    const cached = blockTimestampCache.get(blockNumber)
+    if (cached !== undefined) return cached
+    try {
+      const block = await c.getBlock({ blockNumber })
+      const ts = Number(block.timestamp) * 1000
+      blockTimestampCache.set(blockNumber, ts)
+      return ts
+    } catch {
+      return null
+    }
+  }
+
+  let renderKnownStreamsEpoch = 0
+  async function renderKnownStreams(): Promise<void> {
+    if (!index || !client) return
+    const myEpoch = ++renderKnownStreamsEpoch
+    const c = client
+    const streams = index.streams()
     if (!streams.length) {
       knownStreamsEl.textContent = '(no streams discovered in the scanned range yet)'
       return
     }
-    for (const s of streams) {
+
+    // One unique block number per stream-edge (many will coincide/be cached).
+    const withTiming = await Promise.all(
+      streams.map(async (s) => ({
+        stream: s,
+        latestTs: await getBlockTimestamp(c, s.latestBlockNumber),
+        oldestTs: await getBlockTimestamp(c, s.oldestBlockNumber),
+      })),
+    )
+    if (myEpoch !== renderKnownStreamsEpoch) return // superseded by a newer render
+
+    // Ascending by latest-activity block — oldest-active first, same "timeline"
+    // convention as the blobspace grid. Streams whose latest block timestamp
+    // isn't resolvable (RPC hiccup) sort last rather than crashing the list.
+    withTiming.sort((a, b) => {
+      if (a.latestTs === null) return 1
+      if (b.latestTs === null) return -1
+      return a.latestTs - b.latestTs
+    })
+
+    knownStreamsEl.replaceChildren()
+    for (const { stream: s, latestTs, oldestTs } of withTiming) {
       const row = document.createElement('div')
       row.className = 'schedule-row'
       const btn = document.createElement('button')
       btn.textContent = 'tune in'
       btn.addEventListener('click', () => tuneToStreamId(s.streamId))
       const info = document.createElement('div')
-      info.textContent = `${s.streamId} — ${s.count} segment${s.count === 1 ? '' : 's'}, latest seq ${s.latestSequence}`
+      const age = latestTs === null ? '' : ` — ${relativeAge(latestTs)}`
+      info.textContent = `${s.streamId} — ${s.count} segment${s.count === 1 ? '' : 's'}, latest seq ${s.latestSequence}${age}`
+      const badge = retentionBadge(oldestTs === null ? null : epochsUntilPrunedAt(oldestTs))
+      if (badge) {
+        const icon = document.createElement('span')
+        icon.textContent = ` ${badge.icon}`
+        icon.title = badge.note
+        info.append(icon)
+      }
       row.append(btn, info)
       knownStreamsEl.append(row)
     }
@@ -174,13 +223,14 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
   /** Below this many epochs remaining (~1 day), flag the slot as expiring soon. */
   const RETENTION_WARN_EPOCHS = 225
 
-  function retentionBadge(slot: BlobspaceSlot): { icon: string; note: string } | null {
-    if (slot.epochsUntilPruned === null) return null
-    if (slot.epochsUntilPruned <= 0) {
+  /** Shared by the blobspace grid and the schedule list — same threshold either way. */
+  function retentionBadge(epochsUntilPruned: number | null): { icon: string; note: string } | null {
+    if (epochsUntilPruned === null) return null
+    if (epochsUntilPruned <= 0) {
       return { icon: '🚫', note: 'outside the beacon retention window — blobs are likely pruned' }
     }
-    if (slot.epochsUntilPruned <= RETENTION_WARN_EPOCHS) {
-      return { icon: '⏳', note: `unavailable in ~${slot.epochsUntilPruned} epoch${slot.epochsUntilPruned === 1 ? '' : 's'}` }
+    if (epochsUntilPruned <= RETENTION_WARN_EPOCHS) {
+      return { icon: '⏳', note: `unavailable in ~${epochsUntilPruned} epoch${epochsUntilPruned === 1 ? '' : 's'}` }
     }
     return null
   }
@@ -191,7 +241,7 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
       const cell = document.createElement('div')
       cell.className = 'blobspace-slot'
       const age = relativeAge(slot.timestampMs)
-      const badge = retentionBadge(slot)
+      const badge = retentionBadge(slot.epochsUntilPruned)
       cell.title = [
         `slot ${slot.slot}`,
         age,
@@ -254,7 +304,7 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
         try {
           const added = await idx.pollOnce(c, stationAddr)
           if (added.length) {
-            renderKnownStreams()
+            void renderKnownStreams().catch((err) => log(`known streams: ${(err as Error).message ?? err}`))
             for (const seg of added) player.onNewSegment(seg)
           }
         } catch (err) {
@@ -291,7 +341,7 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     const streams = index.streams()
     const total = streams.reduce((n, s) => n + s.count, 0)
     log(`discovered ${streams.length} stream(s), ${total} segment(s) total`)
-    renderKnownStreams()
+    void renderKnownStreams().catch((err) => log(`known streams: ${(err as Error).message ?? err}`))
 
     startPolling(client, stationAddr, index, myEpoch)
     startBlobspaceLoop(myEpoch)

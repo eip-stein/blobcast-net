@@ -79,3 +79,17 @@ export const SLOTS_PER_EPOCH = 32
  * longer be reconstructable through the beacon API this app uses.
  */
 export const BLOB_RETENTION_EPOCHS = 4096
+const EPOCH_SECONDS = SLOTS_PER_EPOCH * 12
+
+/**
+ * Epochs remaining before a moment in time falls outside the beacon blob
+ * retention window. Timestamp-based (not slot-number-based) so it works the
+ * same whether the "moment" comes from a beacon slot or an execution block's
+ * own timestamp — both are just unix seconds, and the window is a fixed
+ * duration (4096 epochs ~= 18.2 days) either way.
+ */
+export function epochsUntilPruned(timestampMs: number): number {
+  const ageSeconds = Math.max(0, (Date.now() - timestampMs) / 1000)
+  const ageEpochs = Math.floor(ageSeconds / EPOCH_SECONDS)
+  return BLOB_RETENTION_EPOCHS - ageEpochs
+}

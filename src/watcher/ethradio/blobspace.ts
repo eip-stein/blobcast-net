@@ -11,7 +11,7 @@
 // but the same computation is reused for older segments elsewhere in the app.
 
 import { versionedHashOfCommitment } from '../../core/blobfetch.ts'
-import { BLOB_RETENTION_EPOCHS, SLOTS_PER_EPOCH } from './constants.ts'
+import { epochsUntilPruned as epochsUntilPrunedAt } from './constants.ts'
 
 export interface BlobspaceBlob {
   index: number
@@ -71,13 +71,14 @@ export async function fetchRecentBlobspace(
   const slots: BlobspaceSlot[] = []
   for (let s = headSlot; s > headSlot - count && s >= 0; s--) {
     try {
-      slots.push(await fetchSlot(beaconUrl, s, ourVersionedHashes, genesisTime, headSlot))
+      slots.push(await fetchSlot(beaconUrl, s, ourVersionedHashes, genesisTime))
     } catch (err) {
       const message = (err as Error).message ?? String(err)
+      const timestampMs = slotTimestampMs(s, genesisTime)
       slots.push({
         slot: s,
-        timestampMs: slotTimestampMs(s, genesisTime),
-        epochsUntilPruned: epochsUntilPruned(s, headSlot),
+        timestampMs,
+        epochsUntilPruned: timestampMs === null ? null : epochsUntilPrunedAt(timestampMs),
         blobs: [],
         error: message,
       })
@@ -90,12 +91,6 @@ export async function fetchRecentBlobspace(
 
 function slotTimestampMs(slot: number, genesisTime: number | null): number | null {
   return genesisTime === null ? null : (genesisTime + slot * 12) * 1000
-}
-
-function epochsUntilPruned(slot: number, headSlot: number): number {
-  const ageSlots = Math.max(0, headSlot - slot)
-  const ageEpochs = Math.floor(ageSlots / SLOTS_PER_EPOCH)
-  return BLOB_RETENTION_EPOCHS - ageEpochs
 }
 
 /** "5s ago" / "2m ago" / "3h ago" / "4d ago" — same buckets as eth-radio's own overlay ticker. */
@@ -115,10 +110,9 @@ async function fetchSlot(
   slot: number,
   ours: Set<string>,
   genesisTime: number | null,
-  headSlot: number,
 ): Promise<BlobspaceSlot> {
   const timestampMs = slotTimestampMs(slot, genesisTime)
-  const pruned = epochsUntilPruned(slot, headSlot)
+  const pruned = timestampMs === null ? null : epochsUntilPrunedAt(timestampMs)
   const res = await fetch(`${beaconUrl}/eth/v1/beacon/blob_sidecars/${slot}`, {
     headers: { accept: 'application/json' },
   })

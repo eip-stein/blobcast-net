@@ -29,6 +29,11 @@ export interface StationStreamInfo {
   streamId: string
   count: number
   latestSequence: number
+  /** Block of the highest-sequence known segment — used for "last active" dating. */
+  latestBlockNumber: bigint
+  /** Block of the lowest-sequence (usually 0) known segment — the first part of
+   * this stream to fall out of the beacon blob retention window. */
+  oldestBlockNumber: bigint
 }
 
 /** Chunked eth_getLogs for SegmentPublished, decoded to StationSegment[], in log order. */
@@ -134,17 +139,35 @@ export class StationIndex {
   }
 
   streams(): StationStreamInfo[] {
-    const byStream = new Map<string, { count: number; latest: number }>()
+    const byStream = new Map<
+      string,
+      { count: number; latestSeq: number; latestBlock: bigint; oldestSeq: number; oldestBlock: bigint }
+    >()
     for (const seg of this.segments.values()) {
-      const cur = byStream.get(seg.streamId) ?? { count: 0, latest: -1 }
+      const cur = byStream.get(seg.streamId) ?? {
+        count: 0,
+        latestSeq: -1,
+        latestBlock: seg.blockNumber,
+        oldestSeq: Number.POSITIVE_INFINITY,
+        oldestBlock: seg.blockNumber,
+      }
       cur.count++
-      cur.latest = Math.max(cur.latest, seg.sequence)
+      if (seg.sequence >= cur.latestSeq) {
+        cur.latestSeq = seg.sequence
+        cur.latestBlock = seg.blockNumber
+      }
+      if (seg.sequence <= cur.oldestSeq) {
+        cur.oldestSeq = seg.sequence
+        cur.oldestBlock = seg.blockNumber
+      }
       byStream.set(seg.streamId, cur)
     }
     return [...byStream.entries()].map(([streamId, v]) => ({
       streamId,
       count: v.count,
-      latestSequence: v.latest,
+      latestSequence: v.latestSeq,
+      latestBlockNumber: v.latestBlock,
+      oldestBlockNumber: v.oldestBlock,
     }))
   }
 
