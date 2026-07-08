@@ -49,7 +49,7 @@ export const STATION_CHAIN_PRESETS: Record<number, StationChainPreset> = {
     // than a Sepolia hardcode; user fills in stationAddress if/when one exists.
     chainId: 1,
     name: 'mainnet',
-    rpcUrl: 'https://ethereum-rpc.publicnode.com',
+    rpcUrl: 'https://eth.drpc.org',
     beaconUrl: 'https://ethereum-beacon-api.publicnode.com',
     stationAddress: '',
     fromBlock: 0n,
