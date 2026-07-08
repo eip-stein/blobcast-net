@@ -44,15 +44,17 @@ export const STATION_CHAIN_PRESETS: Record<number, StationChainPreset> = {
     fromBlock: 11226386n,
   },
   1: {
-    // No known mainnet Station deployment exists yet — eth-radio itself is
-    // Sepolia-only today. Kept here so the UI has a real network switch rather
-    // than a Sepolia hardcode; user fills in stationAddress if/when one exists.
     chainId: 1,
     name: 'mainnet',
     rpcUrl: 'https://eth.drpc.org',
     beaconUrl: 'https://ethereum-beacon-api.publicnode.com',
-    stationAddress: '',
-    fromBlock: 0n,
+    // eth-radio's mainnet Station — a separate deployment from Sepolia (different
+    // deployer nonce → different address), verified live: contract bytecode
+    // present and SegmentPublished events emitted. Deployed at block 25490197
+    // (2026-07-08), used as fromBlock so the initial getLogs scan skips the
+    // ~25.49M blocks of mainnet history before the contract existed.
+    stationAddress: '0xE714D4b783D9FfE0C485657AbA477D53245Ec511',
+    fromBlock: 25490197n,
   },
 }
 
