@@ -186,13 +186,13 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
     )
     if (myEpoch !== renderKnownStreamsEpoch) return // superseded by a newer render
 
-    // Ascending by latest-activity block — oldest-active first, same "timeline"
-    // convention as the blobspace grid. Streams whose latest block timestamp
-    // isn't resolvable (RPC hiccup) sort last rather than crashing the list.
+    // Descending by latest-activity block — most recently active first, same
+    // "newest first" convention as the blobspace grid. Streams whose latest
+    // block timestamp isn't resolvable (RPC hiccup) sort last regardless.
     withTiming.sort((a, b) => {
       if (a.latestTs === null) return 1
       if (b.latestTs === null) return -1
-      return a.latestTs - b.latestTs
+      return b.latestTs - a.latestTs
     })
 
     knownStreamsEl.replaceChildren()
@@ -268,11 +268,13 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
       blobspaceEl.append(cell)
     }
 
+    // Found by min/max timestamp rather than array position, so this stays
+    // correct regardless of which way fetchRecentBlobspace happens to sort.
     const withAge = slots.filter((s) => s.timestampMs !== null)
     if (withAge.length) {
-      const oldest = withAge[0]!
-      const newest = withAge[withAge.length - 1]!
-      blobspaceRangeEl.textContent = `${relativeAge(oldest.timestampMs)} → ${relativeAge(newest.timestampMs)}`
+      const newest = withAge.reduce((a, b) => (b.timestampMs! > a.timestampMs! ? b : a))
+      const oldest = withAge.reduce((a, b) => (b.timestampMs! < a.timestampMs! ? b : a))
+      blobspaceRangeEl.textContent = `${relativeAge(newest.timestampMs)} → ${relativeAge(oldest.timestampMs)}`
     } else {
       blobspaceRangeEl.textContent = ''
     }

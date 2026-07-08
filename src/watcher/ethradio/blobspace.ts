@@ -3,9 +3,9 @@
 // Ported from eth-radio's own "blobspace" slot grid concept — kept simple:
 // degrades gracefully (skips slots that error) rather than retrying hard.
 //
-// Slots are returned sorted ascending by slot number (oldest -> newest, so the
-// grid reads left-to-right as a timeline) and each carries a real wall-clock
-// timestamp (genesis + slot*12s) plus how many epochs remain before beacon
+// Slots are returned sorted descending by slot number (newest -> oldest, so the
+// grid reads left-to-right as "most recent first") and each carries a real
+// wall-clock timestamp (genesis + slot*12s) plus how many epochs remain before beacon
 // nodes are no longer required to serve that slot's blobs (see
 // BLOB_RETENTION_EPOCHS) — recent slots here are always far from that limit,
 // but the same computation is reused for older segments elsewhere in the app.
@@ -85,8 +85,8 @@ export async function fetchRecentBlobspace(
       log(`blobspace: slot ${s} skipped — ${message}`)
     }
   }
-  // Ascending by slot number — oldest first, left-to-right as a timeline.
-  return slots.sort((a, b) => a.slot - b.slot)
+  // Descending by slot number — newest first, left-to-right.
+  return slots.sort((a, b) => b.slot - a.slot)
 }
 
 function slotTimestampMs(slot: number, genesisTime: number | null): number | null {
