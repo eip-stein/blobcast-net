@@ -122,7 +122,8 @@ The watcher is a static site (built with relative paths), deployable per the
 [GNS hosting guide](https://gwei.domains/guide/):
 
 ```sh
-bash scripts/deploy-ipfs.sh   # vite build + pin to IPFS, prints the CID
+bash scripts/deploy-ipfs.sh   # vite build + add to IPFS (bgipfs/kubo), prints the CID
+bash scripts/pin-pinata.sh    # durable pin on Pinata (needs PINATA_JWT in .env)
 ```
 
 The script prefers [bgipfs](https://www.npmjs.com/package/bgipfs) (BuidlGuidl's
