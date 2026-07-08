@@ -71,4 +71,4 @@ if (params.get('stream')) {
   void ethradio.tuneLatest().catch((err) => log(`error: ${(err as Error).message ?? err}`))
 }
 
-log('pick a stream in 直播 Live (or 番組表 Schedule) and press ⏻ to tune in')
+log('scanning for streams — the most recent one starts automatically (muted; 🔇 to unmute)')

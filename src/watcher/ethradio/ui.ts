@@ -17,7 +17,7 @@ import { fetchRecentBlobspace, relativeAge, type BlobspaceSlot } from './blobspa
 import { FEATURED_ETHRADIO_STREAMS } from './featured.ts'
 import { EthRadioPlayer } from './player.ts'
 import { reconstructSegment } from './reconstruct.ts'
-import { StationIndex, type StationSegment } from './station.ts'
+import { StationIndex, type StationSegment, type StationStreamInfo } from './station.ts'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -60,6 +60,14 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
   const blobspaceRangeEl = $('blobspace-range')
 
   if (!streamIdInput.value.trim()) streamIdInput.value = DEFAULT_STREAM_ID
+
+  // Autoplay-on-arrival (see the boot block at the bottom) picks a stream once
+  // the initial log scan finishes — which can take a few seconds. If the user
+  // has typed their own streamId in the meantime, don't overwrite it.
+  let streamIdEdited = false
+  streamIdInput.addEventListener('input', () => {
+    streamIdEdited = true
+  })
 
   function applyPreset(chainId: number): void {
     const preset = STATION_CHAIN_PRESETS[chainId]
@@ -214,6 +222,21 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
       row.append(btn, info)
       knownStreamsEl.append(row)
     }
+  }
+
+  /**
+   * The most recently active discovered stream, or null if none were found.
+   * Ranked by the block of each stream's highest-sequence segment — the same
+   * "last active" ordering 番組表 Schedule shows, but resolved from block
+   * numbers already in the index rather than block timestamps, so it costs no
+   * extra RPC round-trips on the page-load path.
+   */
+  function mostRecentlyActiveStream(idx: StationIndex): StationStreamInfo | null {
+    let best: StationStreamInfo | null = null
+    for (const s of idx.streams()) {
+      if (!best || s.latestBlockNumber > best.latestBlockNumber) best = s
+    }
+    return best
   }
 
   // ── blobspace panel ─────────────────────────────────────────────────────────
@@ -433,20 +456,38 @@ export function initEthRadioTab(cb: EthRadioCallbacks): EthRadioTab {
   // otherwise 番組表 Schedule stays stuck showing only the 3 hardcoded featured
   // entries until the user already knows a streamId to tune into, and a brand
   // new stream that isn't in that hardcoded list is invisible until they do.
-  // Playback (isOn) stays off until the user actually tunes in or hits power.
-  // ensureConnected() sets its own status/screen state ("SCANNING…") while this
-  // runs; reset back to a plain "off" state once done, unless the user has
-  // already hit power/tune in the meantime (isOn / tuneEpoch changed).
+  //
+  // Once the scan lands, tune straight into the most recently active stream so
+  // arriving on the page plays something rather than parking on the offline
+  // bars. The player mutes the first segment (autoplay policy — see
+  // EthRadioPlayer.reset), and the bezel's 🔇 control unmutes.
+  //
+  // Skipped when the user got ahead of the scan: a #stream= hash bootstrap or a
+  // power/tune click bumps tuneEpoch, isOn flips on, and typing in the stream
+  // field sets streamIdEdited — in any of those cases their choice wins and we
+  // just settle into a plain "off"/"ready" state instead.
   {
     const bootEpoch = tuneEpoch
     ensureConnected()
-      .then(() => {
+      .then(({ index: idx }) => {
+        if (tuneEpoch !== bootEpoch || isOn) return // user already tuned something
+        const latest = !streamIdEdited ? mostRecentlyActiveStream(idx) : null
+        if (!latest) {
+          setStatus('ready')
+          setScreen('offline', 'BLOBCAST OFFLINE')
+          return
+        }
+        log(`auto-tuning most recent stream: ${latest.streamId} (seq ${latest.latestSequence})`)
+        streamIdInput.value = latest.streamId
+        return tuneLatest()
+      })
+      .catch((err) => {
+        log(`auto-connect: ${(err as Error).message ?? err}`)
         if (tuneEpoch === bootEpoch && !isOn) {
           setStatus('ready')
           setScreen('offline', 'BLOBCAST OFFLINE')
         }
       })
-      .catch((err) => log(`auto-connect: ${(err as Error).message ?? err}`))
   }
 
   return { tuneLatest, tuneStart }

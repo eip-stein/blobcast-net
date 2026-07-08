@@ -73,9 +73,14 @@
     nav button.active { background: #fff; color: #111; text-decoration: underline; }
 
     /* ── main framed area ───────────────────────────────── */
+    /* No min-height floor here: main (and its cityscape backdrop) shrink-wrap
+       the active pane. The text panes carry their own 76vh floor via .pane so
+       they still fill the frame; the live pane deliberately hugs its content
+       (see below) so a tall viewport doesn't leave dead navy below the
+       blobspace panel. */
     main {
       margin: 0 20px 20px; border: 2px solid var(--green-line); border-radius: 4px;
-      min-height: 76vh; position: relative; overflow: hidden;
+      position: relative; overflow: hidden;
       background: #26306e;
     }
     #cityscape { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -83,7 +88,10 @@
     .pane.active { display: block; }
 
     /* ── TV set ─────────────────────────────────────────── */
-    #pane-live { display: none; place-items: center; padding: 4vh 0; }
+    /* min-height:auto (overriding .pane's 76vh) so the framed area hugs the
+       TV + tuner + blobspace stack with just the 4vh padding above and below,
+       instead of stretching to 76vh and leaving dead navy on tall viewports. */
+    #pane-live { display: none; min-height: auto; place-items: center; padding: 4vh 0; }
     #pane-live.active { display: grid; }
     .tv {
       width: min(860px, 92%); background: linear-gradient(180deg, var(--bezel), var(--bezel-dark));
