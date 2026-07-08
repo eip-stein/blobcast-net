@@ -12,6 +12,7 @@ import {
   type TaggedTx,
   type WatchCtx,
 } from './chain.ts'
+import { FEATURED_STREAMS } from './featured.ts'
 import { Player } from './player.ts'
 import { downloadVideo, recoverStream } from './recover.ts'
 import { ScheduleView } from './schedule.ts'
@@ -44,8 +45,12 @@ function setScreen(state: Screen, text?: string) {
 }
 
 // ── config prefill ──────────────────────────────────────────────────────────
+// Local dev defaults to anvil; a deployed copy (IPFS/gwei gateway) defaults to
+// public Sepolia endpoints so the config works without touching anything.
+const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname)
 const params = new URLSearchParams(location.hash.slice(1))
-$<HTMLInputElement>('rpc').value = params.get('rpc') ?? 'http://127.0.0.1:8545'
+$<HTMLInputElement>('rpc').value =
+  params.get('rpc') ?? (isLocal ? 'http://127.0.0.1:8545' : 'https://ethereum-sepolia-rpc.publicnode.com')
 $<HTMLInputElement>('beacon').value = params.get('beacon') ?? ''
 $<HTMLInputElement>('addr').value = params.get('addr') ?? ''
 $<HTMLInputElement>('manifest').value = params.get('manifest') ?? ''
@@ -281,6 +286,29 @@ async function withRetries<T>(fn: () => Promise<T>, tries: number, delayMs: numb
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// ── featured streams: prebaked entries so the schedule is never empty ───────
+{
+  const holder = $('featured')
+  for (const f of FEATURED_STREAMS) {
+    const row = document.createElement('div')
+    row.className = 'schedule-row'
+    const btn = document.createElement('button')
+    btn.textContent = 'watch'
+    btn.addEventListener('click', () => {
+      $<HTMLInputElement>('rpc').value = f.rpc
+      $<HTMLInputElement>('beacon').value = f.beacon ?? ''
+      $<HTMLInputElement>('addr').value = f.addr
+      $<HTMLInputElement>('manifest').value = f.manifestTx
+      showPane('pane-live')
+      void watch().catch(onError)
+    })
+    const info = document.createElement('div')
+    info.textContent = f.title
+    row.append(btn, info)
+    holder.append(row)
+  }
+}
 
 setScreen('offline')
 if (params.get('addr')) $('watch').click()
